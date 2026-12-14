@@ -3,23 +3,15 @@ on: workflow_dispatch
 jobs:
   explorer:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - name: Prépaquets
         run: |
           B=https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup
-          cat > t.py <<'PY'
-          import json, sys, urllib.request, concurrent.futures as cf
-          B = "https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup/"
-          g = sys.argv[1]
-          get = lambda u: json.load(urllib.request.urlopen(urllib.request.Request(B + u, headers={"User-Agent": "ar-mor"}), timeout=60))
-          noms = [p["prepackageName"] for p in get(g)["prepackageResources"]]
-          with cf.ThreadPoolExecutor(8) as ex: tailles = list(ex.map(lambda n: sum(f["fileSize"] for f in get(f"{g}/prepackage/{n}")["downloadFiles"]), noms))
-          print(g, len(noms), "prépaquets,", round(sum(tailles) / 1e9, 1), "Go ; min", min(tailles) // 1e6, "Mo, max", max(tailles) // 1e6, "Mo")
-          PY
-          python3 t.py LITTO3D_BZH_2018_2021_PACK_DL; python3 t.py LITTO3D_FINISTR_2014_PACK_DL
-          for G in "LITTO3D_BZH_2018_2021_PACK_DL 0275_6740" "LITTO3D_FINISTR_2014_PACK_DL 0165_6815"; do set -- $G
-            /usr/bin/time -f "%e s" curl -sS -A ar-mor -o p.7z "$B/$1/prepackage/$2/file/$2.7z"; ls -la p.7z
-            7z l p.7z | awk '{print $4, $5, $6}' | sed -E 's#[^/]*$##' | sort | uniq -c | sort -rn | head -15
-            7z l p.7z | grep -iE "\.asc|\.tif" | head -5; rm p.7z
-          done
+          U="$B/LITTO3D_BZH_2018_2021_PACK_DL/prepackage/0275_6740/file/0275_6740.7z"
+          curl -sSI -A ar-mor "$U" | grep -iE "HTTP|accept-ranges|content-length"
+          curl -sS -A ar-mor -r 1000000-1000099 -o r.bin -w "range: %{http_code} %{size_download}\n" "$U"
+          curl -sS -A ar-mor -o p.7z "$B/LITTO3D_FINISTR_2014_PACK_DL/prepackage/0165_6815/file/0165_6815.7z"
+          7z l -slt p.7z | grep -E "^(Solid|Blocks|Method|Physical Size|Headers Size)" | sort | uniq -c
+          7z l -slt p.7z | grep -E "^(Path|Block|Packed Size)" | head -24
+          7z x -y p.7z > /dev/null; f=$(find . -path '*MNT5m*' -name '*.asc' | head -1); head -7 "$f"; ls Texte* */*/Texte 2>/dev/null; find . -path '*Texte*' -type f | head -2 | xargs -I{} sh -c 'echo "--- {}"; head -c 1500 "{}"'
