@@ -38,6 +38,9 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .jours button.on{background:rgba(56,189,248,.22);border-color:var(--acc);color:#fff}
 /* Règle horaire : on la fait glisser d'un doigt, l'heure sous le curseur central est sélectionnée */
 .frisebox{position:relative;margin-top:8px}
+.bulleH{position:absolute;bottom:calc(100% + 10px);transform:translateX(-50%);background:var(--acc);color:#0b1626;font:800 15px Inter,system-ui;padding:5px 10px;border-radius:10px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 16px #0006;z-index:5}
+.bulleH::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--acc)}
+.bulleH[hidden]{display:none}
 .frisebox::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:46px;transform:translateX(-50%);background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.45);border-radius:12px;pointer-events:none}
 .frisebox::after{content:'';position:absolute;left:50%;top:-5px;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--acc);pointer-events:none}
 .frise{display:flex;align-items:flex-end;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px calc(50% - 20px) 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;
@@ -109,7 +112,13 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .gps{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 54px);z-index:1100;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 20px #0005;color:#cbd5e1;display:grid;place-items:center;cursor:pointer}
 .gps svg{width:22px;height:22px}.gps.on{color:var(--acc)}.gps.suit{background:var(--acc);color:#0b1626}
 .moi{width:20px;height:20px;transform:translate(-50%,-50%)}.moi svg{width:20px;height:20px;overflow:visible;filter:drop-shadow(0 1px 2px #0008)}
-.echelle{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 108px);z-index:1000;pointer-events:none;
+.outil{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 108px);z-index:1100;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 20px #0005;color:#cbd5e1;display:grid;place-items:center;cursor:pointer}
+.outil svg{width:24px;height:24px}.outil.on{background:#fbbf24;color:#0b1626}
+#mesurePanel{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(8px,env(safe-area-inset-top)) + 150px);z-index:1100;display:flex;gap:8px;align-items:center;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid #fbbf24;border-radius:14px;padding:6px 8px 6px 12px;color:#fff;font:600 13px Inter,system-ui;box-shadow:0 6px 20px #0005;max-width:94vw}
+#mesurePanel[hidden]{display:none}#mesurePanel b{font-size:15px;color:#fbbf24}
+#mesurePanel button{border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;border-radius:10px;min-width:38px;height:34px;font:700 14px Inter,system-ui;cursor:pointer}
+.etiqM{transform:translate(10px,-50%);background:#0b1626e6;color:#fff;font:700 11px Inter,system-ui;padding:2px 6px;border-radius:7px;border:1px solid #fbbf24;white-space:nowrap;pointer-events:none}
+.echelle{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 162px);z-index:1000;pointer-events:none;
   background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:10px;padding:4px 8px 5px;color:#e2e8f0;font:700 11px Inter,system-ui;text-align:center}
 .echelle i{display:block;height:6px;margin-top:3px;border:2px solid #e2e8f0;border-top:0;border-radius:0 0 2px 2px}
 .calques{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:1100}
@@ -144,6 +153,8 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <div id="map"></div>
 
 <button class="gps" id="btnGps" aria-label="Ma position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>
+<button class="outil" id="btnMesure" aria-label="Mesurer une distance" title="Mesurer une distance et un cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17 17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
+<div id="mesurePanel" hidden><span id="mesureTxt">Touche la carte pour poser des points</span><button id="mesureAnnul" title="Retirer le dernier point">↶</button><button id="mesureFin" title="Terminer">✕</button></div>
 <div class="echelle" id="echelle"></div>
 <div class="top">
   <div class="grp" id="modes">
@@ -163,7 +174,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
   <div class="timebox">
     <div class="row"><span id="tlabel">…</span><button class="maint" id="btnNow">Maintenant</button><span class="pal mini"><i style="background:var(--calm)"></i><i style="background:var(--ok)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i></span><span id="etat" style="font-size:12px;opacity:.8"></span><button class="aide" id="btnLeg" aria-label="Légende">?</button></div>
     <div class="jours" id="jours"></div>
-    <div class="frisebox"><div class="frise" id="frise" role="listbox" aria-label="Heure de la prévision"></div></div>
+    <div class="frisebox"><div class="bulleH" id="bulleH" hidden></div><div class="frise" id="frise" role="listbox" aria-label="Heure de la prévision"></div></div>
   </div>
 </div>
 
@@ -502,12 +513,8 @@ function dessiner(){
   const c = map.getCenter();
   let best = 0, dmin = 1e9;
   grille.forEach((p,i) => { const dd = (p[0]-c.lat)**2 + (p[1]-c.lng)**2; if (dd < dmin) { dmin = dd; best = i; } });
-  const pr = meteo[best] && meteo[best].hourly.pressure_msl;
-  if (pr && pr[idx] != null) {
-    const dp = idx >= 3 ? pr[idx] - pr[idx-3] : pr[idx+3] - pr[idx];
-    const tend = dp <= -3 ? '↓↓ forte baisse' : dp <= -1 ? '↓ baisse' : dp >= 1 ? '↑ hausse' : '→ stable';
-    $('baro').innerHTML = barometre(pr[idx], dp); baroDonnees = {pr, i: idx};
-  }
+  baroPr = meteo[best] && meteo[best].hourly.pressure_msl;
+  majBaro();
 
   const lignes = [];
   const blanc = '#e2e8f0';
@@ -597,6 +604,22 @@ $('modes').addEventListener('click', e => {
   if (m === 'cour' && actifs.has('cour')) Promise.all([chargerMarc(), chargerAtlas()]).then(dessiner);
 });
 $('frise').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; majFrise(true); dessiner(); });
+// Bulle des minutes au-dessus du doigt / du pointeur tant que la règle est maintenue
+let doigtX = null;
+function majBulleHeure(){
+  const b = $('bulleH'); if (doigtX === null || !temps.length) { b.hidden = true; return; }
+  const d = new Date(new Date(temps[idx]).getTime() + tFrac * 3600e3);
+  b.textContent = `${jours[d.getDay()]} ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`;
+  const r = $('frise').parentElement.getBoundingClientRect(); b.style.left = Math.max(40, Math.min(r.width - 40, doigtX - r.left)) + 'px'; b.hidden = false;
+}
+{ const fr = $('frise');
+  const pos = e => { doigtX = e.touches ? e.touches[0].clientX : e.clientX; majBulleHeure(); };
+  fr.addEventListener('touchstart', pos, {passive:true}); fr.addEventListener('touchmove', pos, {passive:true});
+  fr.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') pos(e); });
+  window.addEventListener('pointermove', e => { if (doigtX !== null && e.pointerType === 'mouse') pos(e); });
+  const fin = () => { doigtX = null; majBulleHeure(); };
+  fr.addEventListener('touchend', fin); fr.addEventListener('touchcancel', fin); window.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') fin(); });
+}
 // Sur ordinateur : molette et glisser à la souris sur la règle
 { const fr = $('frise'); let x0 = null, s0 = 0, bouge = false;
   fr.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); fr.scrollLeft += e.deltaY; } }, {passive:false});
@@ -623,6 +646,7 @@ $('frise').addEventListener('click', e => { const b = e.target.closest('button')
         const d = new Date(temps[idx]); $('tlabel').innerHTML = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h ${etiquetteModele(idx)}`;
       }
       majVentDoux();
+      majBaro(); dessinerMaree(temps[idx]); majBulleHeure();
       const now = performance.now(); if (now - tCour > 80) { tCour = now; dessinerCourants(); dessinerPluie(); majFond(); }
       clearTimeout(tRed); tRed = setTimeout(() => { tFrac = 0; tempsSeul = true; dessiner(); tempsSeul = false; }, 160);   // au repos : tout redessiné à l'heure pile
     });
@@ -710,9 +734,18 @@ function coefAutour(t){
   const bm = bms.reduce((s, e) => s + e.h, 0) / bms.length;
   return Math.round(100 * (p.h - bm) / 6.10);                   // définition du coefficient (Brest, U = 6,10 m)
 }
+// Baromètre à l'instant choisi (interpolé entre deux heures pendant le glissement de la règle)
+let baroPr = null;
+function majBaro(){
+  const pr = baroPr; if (!pr || pr[idx] == null) return;
+  const p1 = pr[idx + 1] != null ? pr[idx + 1] : pr[idx], p = pr[idx] + (p1 - pr[idx]) * tFrac;
+  const dp = idx >= 3 ? pr[idx] - pr[idx-3] : pr[idx+3] - pr[idx];
+  $('baro').innerHTML = barometre(p, dp); baroDonnees = {pr, i: idx};
+}
 function dessinerMaree(t){
-  const e = eauPres(t); $('maree').hidden = !e; if (!e) return;
-  const now = new Date(t).getTime(), ex = extremes(e.sp);
+  const e0 = eauPres(t); $('maree').hidden = !e0; if (!e0) return;
+  const now = new Date(t).getTime() + tFrac * 3600e3, ex = extremes(e0.sp);
+  const hb = prevue(e0.sp, now), e = {...e0, h: hb != null ? hb + e0.biais : e0.h};   // hauteur à la minute près (suit la règle)
   const av = ex.filter(x => x.t <= now).pop(), ap = ex.find(x => x.t > now);
   if (!av || !ap) return;
   const f0 = (now - av.t) / (ap.t - av.t), montant = !av.pm;
@@ -948,6 +981,38 @@ map.on('zoomend moveend resize', majEchelle); majEchelle();
 map.on('dragstart', () => { if (suivi) { suivi = false; majBoutonGps(); } });
 map.on('zoomend', dessinerMoi);
 
+// ---------- Mesure : distance (milles) et cap vrai entre des points posés sur la carte ----------
+let outilMesure = null;
+const calqueMesure = L.layerGroup().addTo(map);
+function capVrai(a, b){
+  const r = Math.PI / 180, y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r);
+  const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+const fM = m => m < 10 ? f(m, 2) : f(m, 1);
+function dessinerMesure(){
+  calqueMesure.clearLayers(); if (!outilMesure) return;
+  const P = outilMesure.pts; let tot = 0;
+  if (P.length > 1) calqueMesure.addLayer(L.polyline(P, {color:'#fbbf24', weight:3, dashArray:'8 6', interactive:false}));
+  P.forEach((p, i) => {
+    calqueMesure.addLayer(L.circleMarker(p, {radius:5, color:'#0b1626', weight:2, fillColor:'#fbbf24', fillOpacity:1, interactive:false}));
+    if (!i) return;
+    const d = map.distance(P[i - 1], p) / 1852; tot += d;
+    const txt = `${fM(d)} M · ${String(Math.round(capVrai(P[i - 1], p)) % 360).padStart(3, '0')}°${P.length > 2 ? ` · total ${fM(tot)} M` : ''}`;
+    calqueMesure.addLayer(L.marker(p, {interactive:false, icon:L.divIcon({className:'', iconSize:null, iconAnchor:[0, 0], html:`<div class="etiqM">${txt}</div>`})}));
+  });
+  $('mesureTxt').innerHTML = P.length < 2 ? (P.length ? 'Touche un 2ᵉ point' : 'Touche la carte pour poser des points')
+    : `Total <b>${fM(tot)} M</b>${P.length === 2 ? ` · cap ${String(Math.round(capVrai(P[0], P[1])) % 360).padStart(3, '0')}°` : ` · ${P.length - 1} segments`}`;
+}
+function basculerMesure(on){
+  outilMesure = on ? {pts: []} : null;
+  $('btnMesure').classList.toggle('on', !!on); $('mesurePanel').hidden = !on; map.getContainer().style.cursor = on ? 'crosshair' : '';
+  map.closePopup(); dessinerMesure();
+}
+$('btnMesure').onclick = () => basculerMesure(!outilMesure);
+$('mesureFin').onclick = () => basculerMesure(false);
+$('mesureAnnul').onclick = () => { if (outilMesure) { outilMesure.pts.pop(); dessinerMesure(); } };
+
 let nClic = 0, bulleOuverte = false, popFond = null;
 // Contenu de la bulle « profondeur » à l'heure choisie (suit la règle horaire, demi-heures comprises)
 function contenuFond(ll){
@@ -968,8 +1033,9 @@ function contenuFond(ll){
 }
 function majFond(){ if (popFond && map.hasLayer(popFond)) popFond.setContent(`<div class="fondpop">${contenuFond(popFond.getLatLng())}</div>`); }
 // Si une bulle est ouverte, toucher la carte la ferme simplement (sans afficher une nouvelle profondeur)
-map.on('preclick', () => { bulleOuverte = !!(map._popup && map.hasLayer(map._popup)); });
+map.on('preclick', () => { bulleOuverte = !outilMesure && !!(map._popup && map.hasLayer(map._popup)); });
 map.on('click', async e => {
+  if (outilMesure) { outilMesure.pts.push(e.latlng); dessinerMesure(); return; }
   if (bulleOuverte) { bulleOuverte = false; return; }
   // toucher une flèche de courant : sa vitesse et sa direction
   const cp = e.containerPoint, fl = flechesCour.reduce((a, b) => { const d = Math.hypot(b.x - cp.x, b.y - cp.y); return d < 24 && (!a || d < a.d) ? {...b, d} : a; }, null);
