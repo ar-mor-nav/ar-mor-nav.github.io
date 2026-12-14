@@ -1,9 +1,0 @@
-name: Test CORS
-on: workflow_dispatch
-jobs:
-  t:
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          for u in https://tile.openstreetmap.org/14/8059/5725.png https://a.tile.openstreetmap.org/14/8059/5725.png https://tile.openstreetmap.fr/osmfr/14/8059/5725.png https://a.basemaps.cartocdn.com/rastertiles/voyager/14/8059/5725.png; do
-            echo "== $u"; curl -sSI -A "Mozilla/5.0" -H "Origin: https://poreloff.github.io" -H "Referer: https://poreloff.github.io/" "$u" | grep -iE "^HTTP|access-control|content-type|cache-control"; done

@@ -225,9 +225,9 @@ const PlanOSM = L.GridLayer.extend({
         ctx.putImageData(d, 0, 0);
       } catch(e) { fondsDessus(); }
       done(null, cv); };
-    img.onerror = () => {             // refus CORS éventuel : plan normal (non retouché) et fonds marins par-dessus
-      const i2 = new Image(); i2.onload = () => { cv.getContext('2d').drawImage(i2, 0, 0); fondsDessus(); done(null, cv); };
-      i2.onerror = () => done(null, cv); i2.src = img.src + '?nc'; };
+    // tuile en échec (réseau, serveur OSM saturé) : on réessaie, sans jamais repasser les fonds par-dessus toute la carte
+    let essais = 0;
+    img.onerror = () => { if (++essais <= 2) setTimeout(() => { img.src = img.src.split('?')[0] + '?r=' + essais; }, 800 * essais); else done(null, cv); };
     img.src = `https://tile.openstreetmap.org/${c.z}/${c.x}/${c.y}.png`;
     return cv;
   }
