@@ -269,10 +269,11 @@ const cleLocale = d => { const p = n => String(n).padStart(2,'0'); return `${d.g
 let niv = null;
 async function chargerNiveaux(){
   if (niv) return;
-  try { const r = await fetch('data/niveaux.json', {cache:'no-cache'}); if (r.ok) { niv = await r.json(); for (const [k, v] of Object.entries(niv.spots)) v.id = k; } } catch(e){}
+  try { const r = await fetch('data/niveaux.json', {cache:'no-cache'}); if (r.ok) { niv = await r.json(); for (const [k, v] of Object.entries(niv.spots)) { v.id = k; v.astroDebut = v.astro && v.astro.length ? new Date(v.astro[0]).getTime() : Infinity; } } } catch(e){}
 }
 // Marégraphe du Crouesty (réseau Shom, mesures à la minute, gratuites) : hauteur réelle et recalage de la prévision
-let maregraphe = null;   // {derniere:{t, h}, biais}
+let maregraphe = null;   // {derniere:{t, h}, biais} du dernier port consulté
+const mareg = {};          // idem, par port
 // Marégraphe Shom du port le plus proche (mesures à la minute, gratuites) : hauteur réelle et recalage de la prévision
 function spotEau(){
   if (!niv) return null;
@@ -280,9 +281,9 @@ function spotEau(){
   const sp = Object.values(niv.spots).reduce((a,b) => !a || map.distance(c,[b.lat,b.lon]) < map.distance(c,[a.lat,a.lon]) ? b : a, null);
   return sp && map.distance(c, [sp.lat, sp.lon]) <= 40000 ? sp : null;
 }
-async function chargerMaregraphe(){
-  const sp = spotEau(); if (!sp || !sp.maregraphe) return;
-  if (maregraphe && maregraphe.spot === sp.id && Date.now() - maregraphe.charge < 10 * 60e3) return;
+async function chargerMaregraphe(sp = spotEau()){
+  if (!sp || !sp.maregraphe) return;
+  if (mareg[sp.id] && Date.now() - mareg[sp.id].charge < 10 * 60e3) { maregraphe = mareg[sp.id]; return; }
   try {
     const fin = new Date(), debut = new Date(fin - 6 * 3600e3), iso = d => d.toISOString().slice(0, 19) + 'Z';
     const j = await (await fetch(`https://services.data.shom.fr/maregraphie/observation/json/${sp.maregraphe}?sources=1&dtStart=${iso(debut)}&dtEnd=${iso(fin)}`)).json();
@@ -290,7 +291,7 @@ async function chargerMaregraphe(){
     if (!pts.length) { maregraphe = null; return; }
     const ecarts = [];
     for (const p of pts.filter((_, i) => i % 10 === 0)) { const pr = prevue(sp, p.t); if (pr != null) ecarts.push(p.h - pr); }
-    maregraphe = {spot:sp.id, nom:sp.nom, charge:Date.now(), derniere: pts[pts.length - 1], biais: ecarts.length >= 6 ? ecarts.reduce((a, b) => a + b, 0) / ecarts.length : null};
+    maregraphe = mareg[sp.id] = {spot:sp.id, nom:sp.nom, charge:Date.now(), derniere: pts[pts.length - 1], biais: ecarts.length >= 6 ? ecarts.reduce((a, b) => a + b, 0) / ecarts.length : null};
   } catch(e) { maregraphe = null; }
 }
 // Hauteur prévue (brute) à un instant donné, par interpolation entre les heures
@@ -302,12 +303,19 @@ function prevue(sp, ms){
   // courbe lissée (spline de Catmull-Rom) passant par les valeurs horaires du Shom
   return 0.5 * (2*a + (b - z)*u + (2*z - 5*a + 4*b - c)*u*u + (3*a - z - 3*b + c)*u*u*u);
 }
+// Correction appliquée à la prévision : mesure du marégraphe (jours 1-4) ; au-delà, marée astronomique déjà au zéro du marégraphe
+function biaisA(sp, ms){
+  if (ms >= sp.astroDebut) return 0;
+  const m = mareg[sp.id]; if (m && m.biais != null) return m.biais;
+  return sp.calage != null ? -sp.calage : 0;
+}
+const hauteurA = (sp, ms) => { const h = prevue(sp, ms); return h == null ? null : h + biaisA(sp, ms); };
 function eauPres(t){
   const sp = spotEau(); if (!sp) return null;
   const h = sp.hauteur[t]; if (h == null) return null;
   const k = Object.keys(sp.hauteur), i = k.indexOf(t), suiv = sp.hauteur[k[i+1]], prec = sp.hauteur[k[i-1]];
   const pente = suiv != null ? suiv - h : prec != null ? h - prec : 0;
-  const biais = maregraphe && maregraphe.spot === sp.id && maregraphe.biais != null ? maregraphe.biais : 0;
+  const biais = biaisA(sp, new Date(t).getTime());
   return {sp, h: h + biais, brute: h, biais, pente, surcote: sp.surcote[t]};
 }
 async function chargerMarc(){
@@ -533,26 +541,30 @@ function spotProche(){
   const c = map.getCenter();
   return SPOTS.reduce((a,b) => map.distance(c, a.centre) < map.distance(c, b.centre) ? a : b);
 }
+let portChoisi = null;     // port choisi dans le panneau marée (sinon le plus proche de la carte)
+const spotPanneau = () => (portChoisi && niv && niv.spots[portChoisi]) || spotEau();
 function texteEau(){
-  const e = eauPres(temps[idx]); if (!e) return '';
-  const m = maregraphe && maregraphe.spot === e.sp.id && maregraphe.derniere, hm = m ? new Date(m.t) : null;
-  return `<div class="eaudet"><b>Hauteur d'eau à ${e.sp.nom}, ${new Date(temps[idx]).getHours()}h : ${f(e.h,1)} m</b> au-dessus du zéro des cartes
-  (${Math.abs(e.pente) < 0.05 ? 'étale' : e.pente > 0 ? 'mer montante' : 'mer descendante'}${e.surcote != null ? `, surcote ${e.surcote > 0 ? '+' : ''}${f(e.surcote,2)} m` : ''}).
-  ${m ? `<br>Mesurée au marégraphe de ${e.sp.nom} à ${hm.getHours()}h${String(hm.getMinutes()).padStart(2,'0')} : <b>${f(m.h,2)} m</b>.` : ''}
-  <br><small>${(e.sp.astro || []).includes(temps[idx]) ? 'Au-delà de 4 jours : marée astronomique calculée à partir des mesures du marégraphe (sans effet de la météo), calée sur la prévision Shom. ' : ''}Prévision Shom (modèle TOLOSA, surcote comprise)${e.biais ? `, recalée de ${e.biais > 0 ? '+' : ''}${f(e.biais,2)} m d'après les mesures du marégraphe des 6 dernières heures` : ', convertie au zéro des cartes à ±0,4 m près'}.</small></div>`;
+  const sp = spotPanneau(); if (!sp) return '';
+  const t = new Date(temps[idx]).getTime(), h = hauteurA(sp, t), h2 = hauteurA(sp, t + 1800e3); if (h == null) return '';
+  const m = mareg[sp.id] && mareg[sp.id].derniere, hm = m ? new Date(m.t) : null, astro = t >= sp.astroDebut, surc = sp.surcote[temps[idx]];
+  return `<div class="eaudet"><b>Hauteur d'eau à ${sp.nom}, ${new Date(t).getHours()}h : ${f(h,1)} m</b> au-dessus du zéro des cartes
+  (${h2 == null || Math.abs(h2 - h) < 0.03 ? 'étale' : h2 > h ? 'mer montante' : 'mer descendante'}${!astro && surc != null ? `, surcote ${surc > 0 ? '+' : ''}${f(surc,2)} m` : ''}).
+  ${m ? `<br>Mesurée au marégraphe de ${sp.nom} à ${hm.getHours()}h${String(hm.getMinutes()).padStart(2,'0')} : <b>${f(m.h,2)} m</b>.` : ''}
+  <br><small>${astro ? 'Marée astronomique (sans effet de la météo), calculée à partir de 6 mois de mesures du marégraphe du Shom.'
+    : `Prévision Shom (avec surcote météo)${mareg[sp.id] && mareg[sp.id].biais != null ? `, recalée de ${mareg[sp.id].biais > 0 ? '+' : ''}${f(mareg[sp.id].biais,2)} m sur les mesures du marégraphe des 6 dernières heures` : ', calée sur le zéro du marégraphe'}.`}</small></div>`;
 }
 // Courbe de marée d'une journée (prévision Shom recalée), lecture au doigt
 let jourCourbe = null;
 function dessinerCourbe(tCurseur){
-  const e = eauPres(temps[idx]), box = $('courbe');
-  if (!e) { box.innerHTML = '<p>Hauteurs d\'eau indisponibles pour ce secteur.</p>'; return; }
-  const sp = e.sp, b = e.biais || 0, jours = [...new Set(Object.keys(sp.hauteur).map(k => k.slice(0, 10)))];
+  const sp = spotPanneau(), box = $('courbe');
+  if (!sp) { box.innerHTML = '<p>Hauteurs d\'eau indisponibles pour ce secteur.</p>'; return; }
+  const jours = [...new Set(Object.keys(sp.hauteur).map(k => k.slice(0, 10)))];
   if (!jours.includes(jourCourbe)) jourCourbe = jours[0];
   const j = jours.indexOf(jourCourbe), d0 = new Date(jourCourbe + 'T00:00').getTime(), d1 = d0 + 24 * 3600e3;
-  const pts = []; for (let m = 0; m <= 24 * 60; m += 5) { const h = prevue(sp, d0 + m * 60e3); if (h != null) pts.push([m / 60, h + b]); }
-  const W = 360, H = 170, g = 26, hmax = 6, X = x => g + x / 24 * (W - g - 6), Y = y => H - 18 - y / hmax * (H - 30);
+  const pts = []; for (let m = 0; m <= 24 * 60; m += 5) { const h = hauteurA(sp, d0 + m * 60e3); if (h != null) pts.push([m / 60, h]); }
+  const W = 360, H = 170, g = 26, hmax = Math.max(6, Math.ceil(Math.max(...pts.map(p => p[1]), 0) + 0.5)), X = x => g + x / 24 * (W - g - 6), Y = y => H - 18 - y / hmax * (H - 30);
   let svg = `<svg viewBox="0 0 ${W} ${H}">`;
-  for (let y = 0; y <= hmax; y++) svg += `<line x1="${g}" x2="${W-6}" y1="${Y(y)}" y2="${Y(y)}" stroke="#dbe5ee"/><text x="${g-4}" y="${Y(y)+3}" font-size="9" text-anchor="end" fill="#5a6b7d">${y}</text>`;
+  for (let y = 0; y <= hmax; y += hmax > 8 ? 2 : 1) svg += `<line x1="${g}" x2="${W-6}" y1="${Y(y)}" y2="${Y(y)}" stroke="#dbe5ee"/><text x="${g-4}" y="${Y(y)+3}" font-size="9" text-anchor="end" fill="#5a6b7d">${y}</text>`;
   for (let x = 0; x <= 24; x += 3) svg += `<line x1="${X(x)}" x2="${X(x)}" y1="${Y(hmax)}" y2="${Y(0)}" stroke="#e7eef4"/><text x="${X(x)}" y="${H-5}" font-size="9" text-anchor="middle" fill="#5a6b7d">${x}h</text>`;
   if (pts.length) {
     const l = pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ');
@@ -562,27 +574,36 @@ function dessinerCourbe(tCurseur){
   svg += `<g id="curseur"></g></svg>`;
   const hh = t => { const x = new Date(t); return `${x.getHours()}h${String(x.getMinutes()).padStart(2,'0')}`; };
   const ex = extremes(sp).filter(x => x.t >= d0 && x.t < d1).map(x => { const c = x.pm ? coefAutour(x.t) : null;
-    return `<span><b>${x.pm ? 'PM' : 'BM'} ${hh(x.t)}</b> ${f(x.h + b, 1)} m${c ? ` · coef ${c}` : ''}</span>`; }).join('');
+    return `<span><b>${x.pm ? 'PM' : 'BM'} ${hh(x.t)}</b> ${f(x.h + biaisA(sp, x.t), 1)} m${c ? ` · coef ${c}` : ''}</span>`; }).join('');
   const dj = new Date(d0);
-  box.innerHTML = `<div class="nav"><button id="jPrec" ${j ? '' : 'disabled'}>‹</button><b>${dj.toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'})}</b><button id="jSuiv" ${j < jours.length - 1 ? '' : 'disabled'}>›</button></div>
+  box.innerHTML = `<div class="nav"><button id="jPrec" ${j ? '' : 'disabled'}>‹</button><b>${dj.toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'})}${d0 >= sp.astroDebut - 86400e3 ? '<br><small style="font-weight:600;color:#7c3aed">marée astronomique</small>' : ''}</b><button id="jSuiv" ${j < jours.length - 1 ? '' : 'disabled'}>›</button></div>
     <div class="lu" id="lu"></div>${svg}<div class="ext">${ex}</div>`;
   $('jPrec').onclick = () => { jourCourbe = jours[j - 1]; dessinerCourbe(); };
   $('jSuiv').onclick = () => { jourCourbe = jours[j + 1]; dessinerCourbe(); };
   const el = box.querySelector('svg');
-  const lire = t => { const h = prevue(sp, t); if (h == null) return; const x = X((t - d0) / 3600e3), y = Y(h + b);
+  const lire = t => { const h = hauteurA(sp, t); if (h == null) return; const x = X((t - d0) / 3600e3), y = Y(h);
     el.querySelector('#curseur').innerHTML = `<line x1="${x}" x2="${x}" y1="${Y(hmax)}" y2="${Y(0)}" stroke="#0a1a2a" stroke-width="1"/><circle cx="${x}" cy="${y}" r="4.5" fill="#fbbf24" stroke="#0a1a2a"/>`;
-    $('lu').textContent = `${hh(t)} : ${f(h + b, 2)} m d'eau au-dessus du zéro des cartes`; };
+    $('lu').textContent = `${hh(t)} : ${f(h, 2)} m d'eau au-dessus du zéro des cartes`; };
   const depuis = ev => { const r = el.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W;
     lire(d0 + Math.max(0, Math.min(24, (x - g) / (W - g - 6) * 24)) * 3600e3); };
   el.addEventListener('pointerdown', ev => { el.setPointerCapture(ev.pointerId); depuis(ev); });
   el.addEventListener('pointermove', ev => { if (ev.buttons || ev.pointerType === 'mouse') depuis(ev); });
   lire(tCurseur && tCurseur >= d0 && tCurseur < d1 ? tCurseur : (now > d0 && now < d1 ? now : d0 + 12 * 3600e3));
 }
+function majPanneauMaree(){
+  const sp = spotPanneau();
+  $('ptitre').innerHTML = `Marée – <select id="portSel" style="font:inherit;font-weight:700;border:1px solid #cbd5e1;border-radius:8px;padding:2px 4px;max-width:60vw">
+    <option value="">${(spotEau() || {nom:'port le plus proche'}).nom} (le plus proche)</option>
+    ${Object.values(niv ? niv.spots : {}).map(p => `<option value="${p.id}" ${p.id === portChoisi ? 'selected' : ''}>${p.nom}</option>`).join('')}</select>`;
+  $('portSel').onchange = async ev => { portChoisi = ev.target.value || null; try { localStorage.setItem('port', portChoisi || ''); } catch(e){}
+    await chargerMaregraphe(spotPanneau()); majPanneauMaree(); dessinerCourbe(); };
+  $('eaudet').innerHTML = texteEau();
+}
+try { portChoisi = localStorage.getItem('port') || null; } catch(e){}
 function ouvrirMaree(){
   const s = spotProche();
-  $('ptitre').textContent = 'Marée – ' + ((eauPres(temps[idx]) || {}).sp || {nom: s.shomNom}).nom;
+  majPanneauMaree(); chargerMaregraphe(spotPanneau()).then(majPanneauMaree);
   jourCourbe = temps[idx].slice(0, 10); dessinerCourbe(new Date(temps[idx]).getTime());
-  $('eaudet').innerHTML = texteEau();
   $('liens').innerHTML = [
     ['Bulletin officiel Météo-France (BMS côte)', 'https://meteofrance.com/meteo-marine'],
     ['Annuaire des marées SHOM (officiel)', 'https://maree.shom.fr'],
@@ -745,7 +766,7 @@ function majBaro(){
 function dessinerMaree(t){
   const e0 = eauPres(t); $('maree').hidden = !e0; if (!e0) return;
   const now = new Date(t).getTime() + tFrac * 3600e3, ex = extremes(e0.sp);
-  const hb = prevue(e0.sp, now), e = {...e0, h: hb != null ? hb + e0.biais : e0.h};   // hauteur à la minute près (suit la règle)
+  const hb = hauteurA(e0.sp, now), e = {...e0, h: hb != null ? hb : e0.h};   // hauteur à la minute près (suit la règle)
   const av = ex.filter(x => x.t <= now).pop(), ap = ex.find(x => x.t > now);
   if (!av || !ap) return;
   const f0 = (now - av.t) / (ap.t - av.t), montant = !av.pm;
@@ -1020,7 +1041,7 @@ function contenuFond(ll){
   if (z === null) return 'Pas de donnée de fond ici.';
   if (z > pmveA(ll.lat, ll.lng)) return 'À terre.';
   const tms = new Date(temps[idx]).getTime() + tFrac * 3600e3, dt = new Date(tms), hh = `${dt.getHours()}h${dt.getMinutes() ? String(dt.getMinutes()).padStart(2, '0') : ''}`;
-  const e = eauPres(temps[idx]), brute = sp ? prevue(sp, tms) : null, haut = brute != null && e ? brute + e.biais : e ? e.h : null;
+  const e = eauPres(temps[idx]), brute = sp ? hauteurA(sp, tms) : null, haut = brute != null ? brute : e ? e.h : null;
   const p = -z, ligne = (l, v, cls='') => `<tr class="${cls}"><td>${l}</td><td>${v}</td></tr>`;
   let html = `<b class="titre">${z > 0 ? 'Estran : découvre à marée basse' : 'Profondeur à cet endroit'}</b><table class="calc">`;
   html += ligne(z > 0 ? 'Hauteur du fond au-dessus du zéro des cartes' : 'Sonde (sous le zéro des cartes)', `${z > 0 ? '−' : ''}${f(Math.abs(z),1)} m`);

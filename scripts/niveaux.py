@@ -116,17 +116,18 @@ def prolonger(id_, d):
     predire = predicteur(c["coef"])
     cle = lambda hh: datetime.fromtimestamp(hh * 3600, timezone.utc).astimezone(PARIS).strftime("%Y-%m-%dT%H:00")
     debut = int(datetime.now(timezone.utc).timestamp() // 3600) - 24
-    heures = list(range(debut, debut + 24 * 8))
+    heures = list(range(debut, debut + 24 * 33))            # environ un mois
     pred = dict(zip(map(cle, heures), predire(heures)))
     commun = [k for k in d["hauteur"] if k in pred]
     if len(commun) < 24: return
-    ecart = sum(d["hauteur"][k] - pred[k] for k in commun) / len(commun)
+    # écart moyen prévision Shom – marée astronomique du marégraphe (vient surtout de la conversion au zéro des cartes)
+    d["calage"] = round(sum(d["hauteur"][k] - pred[k] for k in commun) / len(commun), 2)
     dernier = max(d["hauteur"])
     d["astro"] = []
     for k, v in pred.items():
-        if k > dernier:
-            d["hauteur"][k] = round(float(v + ecart), 2); d["astro"].append(k)
-    print(f"  {id_} prolongé de {len(d['astro'])} heures (décalage de calage {ecart:+.2f} m)")
+        if k > dernier:   # au-delà de la prévision Shom : marée astronomique, au zéro des cartes du marégraphe (non recalée)
+            d["hauteur"][k] = round(float(v), 2); d["astro"].append(k)
+    print(f"  {id_} prolongé de {len(d['astro'])} heures (écart Shom - marégraphe {d['calage']:+.2f} m)")
 
 
 def main():
