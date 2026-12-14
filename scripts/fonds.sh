@@ -26,6 +26,7 @@ fabriquer() {  # nom url resolution_lissee sigma zmax recadrer(oui/non)
   gdalwarp -q -overwrite -t_srs EPSG:4326 -tr $res $res -r cubicspline -srcnodata -99999 -dstnodata -99999 \
     -co TILED=YES -co COMPRESS=DEFLATE -co PREDICTOR=3 -co BIGTIFF=YES -wm 1500 "$d/flou.tif" "$d/lisse.tif"
   rm -f "$d/flou.tif" "$d/coupe.tif"
+  [ -f "$TERRE" ] && python3 scripts/masque_terre.py "$d/lisse.tif" "$TERRE"     # trait de côte net à la résolution finale
   python3 scripts/couleur_fonds.py "$d/lisse.tif" "$d/couleur.tif"; rm -f "$d/lisse.tif"
   gdal2tiles.py --xyz -z 8-$zmax -w none -r average --exclude --processes=4 "$d/couleur.tif" "$T/tuiles/$nom" > /dev/null
   rm -f "$d/couleur.tif"; du -sh "$T/tuiles/$nom"
