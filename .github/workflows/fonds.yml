@@ -11,6 +11,7 @@ on:
       - scripts/fusion_tuiles.py
       - scripts/sondes.py
       - scripts/masque_terre.py
+      - scripts/terre.py
       - .github/workflows/fonds.yml
 
 permissions:
