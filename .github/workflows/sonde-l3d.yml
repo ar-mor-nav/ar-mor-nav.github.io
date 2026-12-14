@@ -9,13 +9,8 @@ jobs:
         run: |
           B=https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup
           for G in LITTO3D_BZH_2018_2021_PACK_DL LITTO3D_FINISTR_2014_PACK_DL; do
-            echo "=== $G"; curl -sS -A ar-mor "$B/$G" -o $G.txt; head -c 1500 $G.txt; echo; wc -c $G.txt
-            grep -oE 'LITTO3D[A-Z0-9_]*_[0-9]{4}_[0-9]{4}' $G.txt | sort -u > $G.liste; wc -l $G.liste; head -3 $G.liste
+            P=$(curl -sS -A ar-mor "$B/$G" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['prepackageResources'][len(d['prepackageResources'])//2]['prepackageName'])")
+            echo "=== $G $P"; curl -sS -A ar-mor "$B/$G/prepackage/$P"; echo
+            F=$(curl -sS -A ar-mor "$B/$G/prepackage/$P" | python3 -c "import json,sys;d=json.load(sys.stdin);print(json.dumps(d)[:3000])")
+            echo "$F"
           done
-          P=$(head -1 LITTO3D_BZH_2018_2021_PACK_DL.liste)
-          for u in "$B/LITTO3D_BZH_2018_2021_PACK_DL/prepackage/$P" "$B/LITTO3D_BZH_2018_2021_PACK_DL/prepackage/$P/file/$P.7z"; do
-            echo "--- $u"; curl -sSI -A ar-mor "$u" | head -12; done
-          curl -sS -A ar-mor "$B/LITTO3D_BZH_2018_2021_PACK_DL/prepackage/$P" | head -c 1500; echo
-          curl -sS -A ar-mor -o p.7z "$B/LITTO3D_BZH_2018_2021_PACK_DL/prepackage/$P/file/$P.7z" && ls -la p.7z && 7z l p.7z | tail -40
-          P2=$(head -1 LITTO3D_FINISTR_2014_PACK_DL.liste)
-          curl -sSI -A ar-mor "$B/LITTO3D_FINISTR_2014_PACK_DL/prepackage/$P2/file/$P2.7z" | grep -i -E "length|HTTP"
