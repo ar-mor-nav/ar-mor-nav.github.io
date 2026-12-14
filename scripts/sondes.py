@@ -18,6 +18,8 @@ K = 2 if abs(gt[1]) < 0.0005 else 3   # 20 m -> cases de 40 m (garde les chenaux
 H, W = (z.shape[0] // K) * K, (z.shape[1] // K) * K
 with np.errstate(all="ignore"):
     haut = np.nanmax(z[:H, :W].reshape(H // K, K, W // K, K), axis=(1, 3))
+# la sonde s'affiche au centre de sa case : si ce centre est à terre (masqué), pas de sonde (sinon « 9₀ » au milieu d'un village)
+if K % 2: haut[np.isnan(z[K // 2:H:K, K // 2:W:K])] = np.nan
 dm = np.where(np.isnan(haut), -32768, np.clip(np.round(haut * 10), -32767, 32767)).astype("<i2")
 dm.tofile(f"data/sondes-{nom}.bin")
 # contrôle : valeurs brutes dans le chenal d'entrée du Crouesty et du port de Saint-Malo

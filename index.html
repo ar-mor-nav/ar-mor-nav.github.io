@@ -18,7 +18,7 @@
 :root{--nav:#0b1626;--glass:rgba(11,22,38,.80);--line:rgba(255,255,255,.14);--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--calm:#7dd3fc;--acc:#38bdf8}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-#map{position:fixed;inset:0;background:#cfe3f2}
+#map{position:fixed;inset:0;background:#aad3df}
 .top,.bot{position:fixed;left:0;right:0;z-index:1000;padding:8px max(10px,env(safe-area-inset-left));display:flex;gap:6px;flex-wrap:wrap;align-items:center;pointer-events:none}
 .top{top:0;padding-top:max(8px,env(safe-area-inset-top))}
 .bot{bottom:0;padding-bottom:max(10px,env(safe-area-inset-bottom));flex-direction:column;align-items:stretch}
@@ -210,18 +210,41 @@ const SEUILS = {vent:[15,22], vague:[1,2], cour:[1.5,3]};
 // ---------- Carte ----------
 const shomTile = (layer, zmax = 15, opts = {}) => L.tileLayer(
   `https://services.data.shom.fr/INSPIRE/wmts?service=WMTS&request=GetTile&version=1.0.0&layer=${layer}&style=normal&tilematrixset=3857&format=image/png&tilematrix={z}&tilerow={y}&tilecol={x}`,
-  {maxNativeZoom:zmax, maxZoom:18, attribution:'© Shom', ...opts});
-const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenStreetMap'});
+  {maxNativeZoom:zmax, maxZoom:18, zIndex:5, attribution:'© Shom', ...opts});
+// Plan OpenStreetMap avec la mer rendue transparente : les fonds marins passent dessous, la terre d'OSM les recouvre
+// (plus d'estran ni de sondes qui débordent sur les routes). Si le navigateur refuse la retouche, plan normal et fonds par-dessus.
+const EAU_OSM = [170, 211, 223];
+const PlanOSM = L.GridLayer.extend({
+  createTile(c, done){
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => { const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0);
+      try { const d = ctx.getImageData(0, 0, 256, 256), p = d.data;
+        for (let i = 0; i < p.length; i += 4) { const e = Math.abs(p[i] - EAU_OSM[0]) + Math.abs(p[i+1] - EAU_OSM[1]) + Math.abs(p[i+2] - EAU_OSM[2]);
+          if (e < 40) p[i+3] = Math.max(0, Math.min(255, (e - 10) * 8.5)); }
+        ctx.putImageData(d, 0, 0);
+      } catch(e) { fondsDessus(); }
+      done(null, cv); };
+    img.onerror = () => {             // refus CORS éventuel : plan normal (non retouché) et fonds marins par-dessus
+      const i2 = new Image(); i2.onload = () => { cv.getContext('2d').drawImage(i2, 0, 0); fondsDessus(); done(null, cv); };
+      i2.onerror = () => done(null, cv); i2.src = img.src + '?nc'; };
+    img.src = `https://tile.openstreetmap.org/${c.z}/${c.x}/${c.y}.png`;
+    return cv;
+  }
+});
+const osm = new PlanOSM({maxZoom:18, maxNativeZoom:19, zIndex:2, attribution:'© OpenStreetMap'});
+let fondsAuDessus = false;
+function fondsDessus(){ if (fondsAuDessus) return; fondsAuDessus = true; prof.eachLayer(l => l.setZIndex(3)); }
 // Fonds marins façon carte marine : tuiles fabriquées depuis le MNT Shom du Morbihan (20 m), profondeurs sous les
 // plus basses mers astronomiques (≈ basse mer coef. 120). Jaune = terre, vert = estran, bleus puis blanc = profond.
 // zooms 8-14 partout ; au-delà, tuiles plus fines (zooms 15-16) là où le Shom a des relevés à 20 m (Morbihan, golfe normand-breton)
 const prof = L.layerGroup([
-  L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:14, maxZoom:18, attribution:'Fonds © Shom (MNT de façade 100 m et côtiers 20 m, réf. PBMA)'}),
-  L.tileLayer('tiles/fonds20/{z}/{x}/{y}.png', {minZoom:15, maxNativeZoom:16, maxZoom:18})]);
+  L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:14, maxZoom:18, zIndex:1, attribution:'Fonds © Shom (MNT de façade 100 m et côtiers 20 m, réf. PBMA)'}),
+  L.tileLayer('tiles/fonds20/{z}/{x}/{y}.png', {minZoom:15, maxNativeZoom:16, maxZoom:18, zIndex:1})]);
 // Balisage en demi-taille : on affiche les tuiles du niveau de zoom supérieur en 128 px au lieu de 256 (symboles 2× plus petits, positions exactes)
 const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS', 16, {tileSize:128, zoomOffset:1, minZoom:12, maxZoom:18});
 const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
-const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, attribution:'© OpenSeaMap'});
+const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
