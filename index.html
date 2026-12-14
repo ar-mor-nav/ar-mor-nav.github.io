@@ -332,8 +332,20 @@ function prevue(sp, ms){
   return 0.5 * (2*a + (b - z)*u + (2*z - 5*a + 4*b - c)*u*u + (3*a - z - 3*b + c)*u*u*u);
 }
 // Correction appliquée à la prévision : mesure du marégraphe (jours 1-4) ; au-delà, marée astronomique déjà au zéro du marégraphe
+// Pression prévue (hPa) au point de la grille météo le plus proche du port, interpolée dans le temps ; null au-delà des prévisions
+const prPort = {};
+function pressionA(sp, ms){
+  if (!zone || !zone.vent) return null;
+  let c = prPort[sp.id];
+  if (!c || c.t !== zone.t) { const x = plusProche(zone.vent, [sp.lat, sp.lon]); c = prPort[sp.id] = {t: zone.t, h: x.hourly, i0: new Date(x.hourly.time[0]).getTime()}; }
+  const k = (ms - c.i0) / 3600e3, k0 = Math.floor(k), a = c.h.pressure_msl[k0], b = c.h.pressure_msl[k0 + 1];
+  if (k0 < 0 || a == null) return null;
+  return b == null ? (k - k0 < 0.01 ? a : null) : a + (b - a) * (k - k0);
+}
+// Au-delà des 4 jours Shom : correction « baromètre inverse » (≈ 1 cm par hPa d'écart à 1013), tant que la pression est prévue
+function corrPression(sp, ms){ const p = pressionA(sp, ms); return p == null ? null : -(p - 1013.25) / 100; }
 function biaisA(sp, ms){
-  if (ms >= sp.astroDebut) return 0;
+  if (ms >= sp.astroDebut) return corrPression(sp, ms) ?? 0;
   const m = mareg[sp.id]; if (m && m.biais != null) return m.biais;
   return sp.calage != null ? -sp.calage : 0;
 }
@@ -578,7 +590,7 @@ function texteEau(){
   return `<div class="eaudet"><b>Hauteur d'eau à ${sp.nom}, ${new Date(t).getHours()}h : ${f(h,1)} m</b> au-dessus du zéro des cartes
   (${h2 == null || Math.abs(h2 - h) < 0.03 ? 'étale' : h2 > h ? 'mer montante' : 'mer descendante'}${!astro && surc != null ? `, surcote ${surc > 0 ? '+' : ''}${f(surc,2)} m` : ''}).
   ${m ? `<br>Mesurée au marégraphe de ${sp.nom} à ${hm.getHours()}h${String(hm.getMinutes()).padStart(2,'0')} : <b>${f(m.h,2)} m</b>.` : ''}
-  <br><small>${astro ? 'Marée astronomique (sans effet de la météo), calculée à partir de 6 mois de mesures du marégraphe du Shom.'
+  <br><small>${astro ? (corrPression(sp, t) != null ? `Marée astronomique corrigée de la pression prévue (${Math.round(pressionA(sp, t))} hPa : ${corrPression(sp, t) >= 0 ? '+' : ''}${f(corrPression(sp, t), 2)} m) ; effet du vent non compris.` : 'Marée astronomique (sans effet de la météo : pression supposée à 1013 hPa, pas de vent), au-delà des prévisions météo.')
     : `Prévision Shom (avec surcote météo)${mareg[sp.id] && mareg[sp.id].biais != null ? `, recalée de ${mareg[sp.id].biais > 0 ? '+' : ''}${f(mareg[sp.id].biais,2)} m sur les mesures du marégraphe des 6 dernières heures` : ', calée sur le zéro du marégraphe'}.`}</small></div>`;
 }
 // Courbe de marée d'une journée (prévision Shom recalée), lecture au doigt
@@ -604,7 +616,7 @@ function dessinerCourbe(tCurseur){
   const ex = extremes(sp).filter(x => x.t >= d0 && x.t < d1).map(x => { const c = x.pm ? coefAutour(x.t) : null;
     return `<span><b>${x.pm ? 'PM' : 'BM'} ${hh(x.t)}</b> ${f(x.h + biaisA(sp, x.t), 1)} m${c ? ` · coef ${c}` : ''}</span>`; }).join('');
   const dj = new Date(d0);
-  box.innerHTML = `<div class="nav"><button id="jPrec" ${j ? '' : 'disabled'}>‹</button><b>${dj.toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'})}${d0 >= sp.astroDebut - 86400e3 ? '<br><small style="font-weight:600;color:#7c3aed">marée astronomique</small>' : ''}</b><button id="jSuiv" ${j < jours.length - 1 ? '' : 'disabled'}>›</button></div>
+  box.innerHTML = `<div class="nav"><button id="jPrec" ${j ? '' : 'disabled'}>‹</button><b>${dj.toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'})}${d0 >= sp.astroDebut - 86400e3 ? `<br><small style="font-weight:600;color:#7c3aed">marée astronomique${corrPression(sp, d0 + 12 * 3600e3) != null ? ' + pression prévue' : ''}</small>` : ''}</b><button id="jSuiv" ${j < jours.length - 1 ? '' : 'disabled'}>›</button></div>
     <div class="lu" id="lu"></div>${svg}<div class="ext">${ex}</div>`;
   $('jPrec').onclick = () => { jourCourbe = jours[j - 1]; dessinerCourbe(); };
   $('jSuiv').onclick = () => { jourCourbe = jours[j + 1]; dessinerCourbe(); };
