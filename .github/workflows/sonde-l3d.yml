@@ -5,13 +5,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Prépaquets
+      - name: Groupes MNT
         run: |
-          B=https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup
-          U="$B/LITTO3D_BZH_2018_2021_PACK_DL/prepackage/0275_6740/file/0275_6740.7z"
-          curl -sSI -A ar-mor "$U" | grep -iE "HTTP|accept-ranges|content-length"
-          curl -sS -A ar-mor -r 1000000-1000099 -o r.bin -w "range: %{http_code} %{size_download}\n" "$U"
-          curl -sS -A ar-mor -o p.7z "$B/LITTO3D_FINISTR_2014_PACK_DL/prepackage/0165_6815/file/0165_6815.7z"
-          7z l -slt p.7z | grep -E "^(Solid|Blocks|Method|Physical Size|Headers Size)" | sort | uniq -c
-          7z l -slt p.7z | grep -E "^(Path|Block|Packed Size)" | head -24
-          7z x -y p.7z > /dev/null; f=$(find . -path '*MNT5m*' -name '*.asc' | head -1); head -7 "$f"; ls Texte* */*/Texte 2>/dev/null; find . -path '*Texte*' -type f | head -2 | xargs -I{} sh -c 'echo "--- {}"; head -c 1500 "{}"'
+          curl -sS -A ar-mor "https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup?request=GetCapabilities" -o cap.txt; wc -c cap.txt
+          grep -oE '"?[A-Z0-9_]*(MNT|TANDEM|HOMONIM)[A-Z0-9_]*' cap.txt | tr -d '"' | sort -u
+          python3 - <<'PY'
+          import json, urllib.request
+          d = json.load(open("cap.txt")) if open("cap.txt").read(1) in "{[" else None
+          print(type(d))
+          PY
+          # tailles des prépaquets Litto3D Bretagne Sud (Lorient -> Vilaine) : x 205-300 km, y 6710-6760 km (Lambert-93)
+          python3 - <<'PY'
+          import json, urllib.request, concurrent.futures as cf
+          B = "https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup/"
+          get = lambda u: json.load(urllib.request.urlopen(urllib.request.Request(B + u, headers={"User-Agent": "ar-mor"}), timeout=60))
+          g = "LITTO3D_BZH_2018_2021_PACK_DL"
+          noms = [p["prepackageName"] for p in get(g)["prepackageResources"]]
+          for nomz, x0, x1, y0, y1 in [("Bretagne Sud Lorient-Vilaine", 205, 300, 6700, 6765), ("Côtes d'Armor + I&V", 200, 360, 6820, 6900)]:
+              sel = [n for n in noms if x0 <= int(n[:4]) < x1 and y0 <= int(n[5:]) < y1]
+              with cf.ThreadPoolExecutor(8) as ex: t = list(ex.map(lambda n: sum(f["fileSize"] for f in get(f"{g}/prepackage/{n}")["downloadFiles"]), sel))
+              print(nomz, len(sel), "prépaquets", round(sum(t) / 1e9, 1), "Go")
+          PY
