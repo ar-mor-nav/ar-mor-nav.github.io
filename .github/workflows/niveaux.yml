@@ -12,6 +12,9 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: niveaux
+  cancel-in-progress: false
 jobs:
   maj:
     runs-on: ubuntu-latest

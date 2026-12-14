@@ -241,11 +241,23 @@ def main():
         id_ = cst.lower().replace("_", "-")
         if any(abs(la - p["lat"]) < 0.012 and abs(lo - p["lon"]) < 0.018 or simple(nom) == simple(p["nom"]) for p in index): continue
         res = calculer(la, lo, [])
-        if not res: print("aucune donnée pour", nom); continue
+        # port qui assèche (bassin, fond de ria) : le modèle y donne une hauteur quasi constante → point d'eau le plus proche
+        amp = lambda r: (max(r[2]["hauteur"].values()) - min(r[2]["hauteur"].values())) if r and r[2].get("hauteur") else 0
+        if amp(res) < 1.0:
+            for k in (1, 2, 3):
+                essais = [calculer(la + dy * .01 * k, lo + dx * .015 * k, []) for dy, dx in ((1,0),(-1,0),(0,1),(0,-1),(1,1),(1,-1),(-1,1),(-1,-1))]
+                essais = [e for e in essais if amp(e) >= 1.0]
+                if essais: res = max(essais, key=amp); print("  point d'eau voisin utilisé pour", nom); break
+        if not res or amp(res) < 1.0: print("aucune donnée exploitable pour", nom); continue
         la2, lo2, d = res
         ref_id = min(refs, key=lambda k: (refs[k][1] - la) ** 2 + ((refs[k][2] - lo) * .68) ** 2) if refs else None
         try:
-            if ref_id: r = transferer(d, refs[ref_id][0]); d["ref"] = ref_id
+            if ref_id:
+                transferer(d, refs[ref_id][0]); d["ref"] = ref_id
+                if not 0.4 <= d["concordance"]["rapport"] <= 2.5:      # concordance absurde : on garde seulement les 4 jours Shom
+                    print("  concordance rejetée :", nom, d["concordance"])
+                    for k in d.pop("astro", []): d["hauteur"].pop(k, None)
+                    d.pop("concordance"); d["ref"] = None
         except Exception as e: print("  concordance impossible :", nom, e)
         json.dump(compacter(nom, la, lo, d), open(f"data/marees/{id_}.json", "w"), separators=(",", ":"))
         index.append({"id": id_, "nom": nom, "lat": la, "lon": lo, "ref": ref_id})
