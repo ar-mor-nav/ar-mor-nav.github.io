@@ -1,3 +1,4 @@
+import unicodedata
 """Hauteurs d'eau prévues par le Shom (modèle TOLOSA, océanogramme gratuit de data.shom.fr),
 ramenées au zéro des cartes, pour la page Météo nav. Écrit data/niveaux.json."""
 import json, os, urllib.request, math
@@ -73,7 +74,7 @@ def mesures(ident, jours=180):
             for d in json.loads(get(url)).get("data", []):
                 if d.get("value") is None: continue
                 t = datetime.strptime(d["timestamp"], "%Y/%m/%d %H:%M:%S").replace(tzinfo=timezone.utc)
-                h = int(t.timestamp() // 3600)
+                h = int((t.timestamp() + 1800) // 3600)   # moyenne centrée sur l'heure pile (sinon décalage de 30 min)
                 somme[h] = somme.get(h, 0) + d["value"]; nb[h] = nb.get(h, 0) + 1
         except Exception as e:
             print("  mesures", ident, a.date(), "indisponibles :", e)
@@ -147,6 +148,15 @@ def ports_shom():
     return out
 
 
+NOMS = {"herbaudiere": "L'Herbaudière (Noirmoutier)", "les-sables-d-olonne": "Les Sables-d'Olonne",
+        "la-rochelle-pallice": "La Rochelle-La Pallice", "saint-nazaire": "Saint-Nazaire"}
+
+
+def simple(t):
+    t = unicodedata.normalize("NFD", t.lower())
+    return "".join(c for c in t if c.isalnum())
+
+
 def maregraphes_sud():
     """Marégraphes Shom (réseau RONIM, en service) au sud de la Vilaine, jusqu'à La Rochelle."""
     out = []
@@ -157,7 +167,8 @@ def maregraphes_sud():
             x = x.get("properties", x)
             la, lo = float(x["latitude"]), float(x["longitude"])
             if x.get("reseau") == "RONIM" and x.get("state") == "OK" and 45.95 <= la <= 47.45 and -3.0 <= lo <= -1.0:
-                out.append((x["name"].lower().replace("_", "-"), x["name"].replace("_", " ").title(), la, lo, int(x["shom_id"])))
+                id_ = x["name"].lower().replace("_", "-")
+                out.append((id_, NOMS.get(id_, x["name"].replace("_", " ").title()), la, lo, int(x["shom_id"])))
     except Exception as e:
         print("liste des marégraphes indisponible :", e)
     return out
@@ -228,7 +239,7 @@ def main():
     # 2) ports secondaires officiels du Shom : prévision Shom à leur position + concordance avec le marégraphe le plus proche
     for cst, nom, la, lo in ports_shom():
         id_ = cst.lower().replace("_", "-")
-        if any(abs(la - p["lat"]) < 0.012 and abs(lo - p["lon"]) < 0.018 for p in index): continue
+        if any(abs(la - p["lat"]) < 0.012 and abs(lo - p["lon"]) < 0.018 or simple(nom) == simple(p["nom"]) for p in index): continue
         res = calculer(la, lo, [])
         if not res: print("aucune donnée pour", nom); continue
         la2, lo2, d = res
