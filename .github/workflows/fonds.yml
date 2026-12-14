@@ -10,6 +10,7 @@ on:
       - scripts/couleur_fonds.py
       - scripts/fusion_tuiles.py
       - scripts/sondes.py
+      - scripts/masque_terre.py
       - .github/workflows/fonds.yml
 
 permissions:

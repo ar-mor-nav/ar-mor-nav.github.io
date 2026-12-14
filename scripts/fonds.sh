@@ -20,6 +20,7 @@ fabriquer() {  # nom url resolution_lissee sigma zmax recadrer(oui/non)
     gdal_translate -q -a_srs EPSG:4326 -co TILED=YES -co COMPRESS=DEFLATE "$r" "$d/coupe.tif"
   fi
   rm -rf "$d/x"
+  [ -f "$TERRE" ] && python3 scripts/masque_terre.py "$d/coupe.tif" "$TERRE"
   python3 scripts/sondes.py "$d/coupe.tif" "$nom"
   python3 scripts/lisser.py "$d/coupe.tif" "$d/flou.tif" "$sigma"
   gdalwarp -q -overwrite -t_srs EPSG:4326 -tr $res $res -r cubicspline -srcnodata -99999 -dstnodata -99999 \
@@ -29,6 +30,11 @@ fabriquer() {  # nom url resolution_lissee sigma zmax recadrer(oui/non)
   gdal2tiles.py --xyz -z 8-$zmax -w none -r average --exclude --processes=4 "$d/couleur.tif" "$T/tuiles/$nom" > /dev/null
   rm -f "$d/couleur.tif"; du -sh "$T/tuiles/$nom"
 }
+# Limite terre-mer officielle (Shom/IGN) : polygones de terre, pour effacer la terre des MNT
+TERRE="$T/terre.gpkg"
+ogr2ogr -f GPKG "$TERRE" "WFS:https://services.data.shom.fr/INSPIRE/wfs?version=1.1.0" LIMTM_2154_WFS:limite_terre_mer_france_metropolitaine_polygones \
+  -nln terre -spat -5.35 46.9 -1.25 49.1 -spat_srs EPSG:4326 -t_srs EPSG:4326 -nlt MULTIPOLYGON -makevalid \
+  && ogrinfo -so "$TERRE" terre | grep -E "Feature Count|Extent" || { echo "limite terre-mer indisponible"; rm -f "$TERRE"; }
 rm -f data/sondes-*.bin data/sondes.bin; echo '[]' > data/sondes.json
 fabriquer facade "$BASE/MNT_ATL100m_HOMONIM_PBMA_4326_PACK_DL/prepackage/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA/file/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA.7z" 0.0001 2.5 14 oui
 fabriquer gnb "$BASE/MNT_COTIER_GNB_PAPI_SM_20m_PACK_DL/prepackage/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA/file/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA.7z" 0.000025 0.9 16
