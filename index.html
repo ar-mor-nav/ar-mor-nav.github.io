@@ -267,19 +267,47 @@ const cleLocale = d => { const p = n => String(n).padStart(2,'0'); return `${d.g
 // Fichier data/courants.json mis à jour deux fois par jour par GitHub (scripts/courants.py)
 // Hauteurs d'eau Shom (data/niveaux.json, mis à jour avec les courants)
 let niv = null;
+// Ports de marée : un index + un fichier par port (chargé à la demande)
+const portsEnCours = {};
+function preparerPort(v){ v.astroDebut = v.astro && v.astro.length ? new Date(v.astro[0]).getTime() : Infinity; v.charge = true; }
+async function chargerPort(id){
+  const sp = niv && niv.spots[id]; if (!sp || sp.charge) return sp;
+  if (!portsEnCours[id]) portsEnCours[id] = fetch(`data/marees/${id}.json`, {cache:'no-cache'}).then(r => r.json()).then(j => {
+    sp.hauteur = {}; sp.surcote = {}; sp.astro = [];
+    j.h.forEach((v, i) => { if (v == null) return; const k = cleLocale(new Date((j.h0 + i) * 3600e3)); sp.hauteur[k] = v / 100; if (j.astro != null && i >= j.astro) sp.astro.push(k); });
+    j.s.forEach((v, i) => { if (v != null) sp.surcote[cleLocale(new Date((j.h0 + i) * 3600e3))] = v / 100; });
+    Object.assign(sp, {calage: j.calage, incertitude: j.incertitude, concordance: j.concordance}); preparerPort(sp); return sp;
+  }).catch(() => { delete portsEnCours[id]; });
+  return portsEnCours[id];
+}
 async function chargerNiveaux(){
   if (niv) return;
-  try { const r = await fetch('data/niveaux.json', {cache:'no-cache'}); if (r.ok) { niv = await r.json(); for (const [k, v] of Object.entries(niv.spots)) { v.id = k; v.astroDebut = v.astro && v.astro.length ? new Date(v.astro[0]).getTime() : Infinity; } } } catch(e){}
+  try {
+    const r = await fetch('data/marees/index.json', {cache:'no-cache'}); if (!r.ok) throw 0;
+    const j = await r.json(); niv = {spots: {}};
+    for (const p of j.ports) niv.spots[p.id] = {...p, charge: false};
+    // ports de référence utiles partout (coefficient, atlas de courants) + port le plus proche
+    await Promise.all(['brest', 'crouesty', 'concarneau', 'roscoff', 'saint-malo', (portProche() || {}).id].filter(Boolean).map(chargerPort));
+  } catch(e) {   // ancien format (un seul fichier)
+    try { const r = await fetch('data/niveaux.json', {cache:'no-cache'}); if (r.ok) { niv = await r.json(); for (const [k, v] of Object.entries(niv.spots)) { v.id = k; preparerPort(v); } } } catch(e2){}
+  }
+}
+function portProche(){
+  if (!niv) return null; const c = map.getCenter();
+  const sp = Object.values(niv.spots).reduce((a,b) => !a || map.distance(c,[b.lat,b.lon]) < map.distance(c,[a.lat,a.lon]) ? b : a, null);
+  return sp && map.distance(c, [sp.lat, sp.lon]) <= 40000 ? sp : null;
 }
 // Marégraphe du Crouesty (réseau Shom, mesures à la minute, gratuites) : hauteur réelle et recalage de la prévision
 let maregraphe = null;   // {derniere:{t, h}, biais} du dernier port consulté
 const mareg = {};          // idem, par port
 // Marégraphe Shom du port le plus proche (mesures à la minute, gratuites) : hauteur réelle et recalage de la prévision
 function spotEau(){
-  if (!niv) return null;
-  const c = map.getCenter();
-  const sp = Object.values(niv.spots).reduce((a,b) => !a || map.distance(c,[b.lat,b.lon]) < map.distance(c,[a.lat,a.lon]) ? b : a, null);
-  return sp && map.distance(c, [sp.lat, sp.lon]) <= 40000 ? sp : null;
+  const sp = portProche(); if (!sp) return null;
+  if (sp.charge) return sp;
+  chargerPort(sp.id).then(() => { dessiner(); });             // chargé à la demande, puis on redessine
+  const c = map.getCenter(), ok = Object.values(niv.spots).filter(p => p.charge);   // en attendant : le plus proche déjà chargé
+  const b = ok.reduce((a, p) => !a || map.distance(c, [p.lat, p.lon]) < map.distance(c, [a.lat, a.lon]) ? p : a, null);
+  return b && map.distance(c, [b.lat, b.lon]) <= 40000 ? b : null;
 }
 async function chargerMaregraphe(sp = spotEau()){
   if (!sp || !sp.maregraphe) return;
@@ -542,7 +570,7 @@ function spotProche(){
   return SPOTS.reduce((a,b) => map.distance(c, a.centre) < map.distance(c, b.centre) ? a : b);
 }
 let portChoisi = null;     // port choisi dans le panneau marée (sinon le plus proche de la carte)
-const spotPanneau = () => (portChoisi && niv && niv.spots[portChoisi]) || spotEau();
+const spotPanneau = () => (portChoisi && niv && niv.spots[portChoisi] && niv.spots[portChoisi].charge && niv.spots[portChoisi]) || spotEau();
 function texteEau(){
   const sp = spotPanneau(); if (!sp) return '';
   const t = new Date(temps[idx]).getTime(), h = hauteurA(sp, t), h2 = hauteurA(sp, t + 1800e3); if (h == null) return '';
@@ -594,14 +622,16 @@ function majPanneauMaree(){
   const sp = spotPanneau();
   $('ptitre').innerHTML = `Marée – <select id="portSel" style="font:inherit;font-weight:700;border:1px solid #cbd5e1;border-radius:8px;padding:2px 4px;max-width:60vw">
     <option value="">${(spotEau() || {nom:'port le plus proche'}).nom} (le plus proche)</option>
-    ${Object.values(niv ? niv.spots : {}).map(p => `<option value="${p.id}" ${p.id === portChoisi ? 'selected' : ''}>${p.nom}</option>`).join('')}</select>`;
+    ${Object.values(niv ? niv.spots : {}).sort((a, b) => a.nom.localeCompare(b.nom, 'fr')).map(p => `<option value="${p.id}" ${p.id === portChoisi ? 'selected' : ''}>${p.nom}</option>`).join('')}</select>`;
   $('portSel').onchange = async ev => { portChoisi = ev.target.value || null; try { localStorage.setItem('port', portChoisi || ''); } catch(e){}
+    if (portChoisi) await chargerPort(portChoisi);
     await chargerMaregraphe(spotPanneau()); majPanneauMaree(); dessinerCourbe(); };
   $('eaudet').innerHTML = texteEau();
 }
 try { portChoisi = localStorage.getItem('port') || null; } catch(e){}
 function ouvrirMaree(){
   const s = spotProche();
+  if (portChoisi) chargerPort(portChoisi).then(() => { majPanneauMaree(); dessinerCourbe(); });
   majPanneauMaree(); chargerMaregraphe(spotPanneau()).then(majPanneauMaree);
   jourCourbe = temps[idx].slice(0, 10); dessinerCourbe(new Date(temps[idx]).getTime());
   $('liens').innerHTML = [
@@ -746,7 +776,7 @@ function extremes(sp){
   return out;
 }
 function coefAutour(t){
-  const br = niv && niv.spots.brest; if (!br || !Object.keys(br.hauteur).length) return null;
+  const br = niv && niv.spots.brest; if (!br || !br.charge || !Object.keys(br.hauteur).length) return null;
   const ex = extremes(br), pm = ex.filter(e => e.pm);
   if (!pm.length) return null;
   const p = pm.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a);
@@ -1202,7 +1232,7 @@ let flechesCour = [];
 // du Crouesty (pas d'une demi-heure, PM-6 h à PM+6 h) et on les met à l'échelle du coefficient (comme les atlas du Shom).
 let _atlasMarc = null;
 function phaseMarc(t){
-  const sp = niv && niv.spots.crouesty; if (!sp) return null;
+  const sp = niv && niv.spots.crouesty; if (!sp || !sp.charge) return null;
   const pms = extremes(sp).filter(e => e.pm); if (!pms.length) return null;
   const p = pms.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a), h = (t - p.t) / 3600e3;
   const c = coefAutour(t); return Math.abs(h) <= 6.5 && c ? {h: Math.max(-6, Math.min(6, h)), c} : null;
@@ -1233,7 +1263,7 @@ function assurerAtlas(){
   }
 }
 function phaseAtlas(ref, t){
-  const sp = niv && niv.spots[ref]; if (!sp) return null;
+  const sp = niv && niv.spots[ref]; if (!sp || !sp.charge) return null;
   const pms = extremes(sp).filter(e => e.pm); if (!pms.length) return null;
   const p = pms.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a), h = (t - p.t) / 3600e3;
   if (Math.abs(h) > 7) return null;
