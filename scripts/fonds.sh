@@ -20,8 +20,9 @@ fabriquer() {  # nom url resolution_lissee sigma zmax recadrer(oui/non)
     gdal_translate -q -a_srs EPSG:4326 -co TILED=YES -co COMPRESS=DEFLATE "$r" "$d/coupe.tif"
   fi
   rm -rf "$d/x"
-  [ -f "$TERRE" ] && python3 scripts/masque_terre.py "$d/coupe.tif" "$TERRE"
-  python3 scripts/sondes.py "$d/coupe.tif" "$nom"
+  # sondes : sur une copie sans la terre (le lissage garde le MNT complet, sinon le trait de côte suivrait les mailles de 20 m en escalier)
+  if [ -f "$TERRE" ]; then cp "$d/coupe.tif" "$d/sondes.tif"; python3 scripts/masque_terre.py "$d/sondes.tif" "$TERRE"; else ln -s coupe.tif "$d/sondes.tif"; fi
+  python3 scripts/sondes.py "$d/sondes.tif" "$nom"; rm -f "$d/sondes.tif"
   python3 scripts/lisser.py "$d/coupe.tif" "$d/flou.tif" "$sigma"
   gdalwarp -q -overwrite -t_srs EPSG:4326 -tr $res $res -r cubicspline -srcnodata -99999 -dstnodata -99999 \
     -co TILED=YES -co COMPRESS=DEFLATE -co PREDICTOR=3 -co BIGTIFF=YES -wm 1500 "$d/flou.tif" "$d/lisse.tif"
