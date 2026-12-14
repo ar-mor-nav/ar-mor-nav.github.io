@@ -238,9 +238,31 @@ function fondsDessus(){ if (fondsAuDessus) return; fondsAuDessus = true; prof.ea
 // Fonds marins façon carte marine : tuiles fabriquées depuis le MNT Shom du Morbihan (20 m), profondeurs sous les
 // plus basses mers astronomiques (≈ basse mer coef. 120). Jaune = terre, vert = estran, bleus puis blanc = profond.
 // zooms 8-14 partout ; au-delà, tuiles plus fines (zooms 15-16) là où le Shom a des relevés à 20 m (Morbihan, golfe normand-breton)
+// Version simplifiée (au choix) : seuls l'estran et les fonds de moins de 5 m sont détaillés, blanc au-delà (on passe partout).
+// Recoloriage des tuiles dans le navigateur : rien de plus à télécharger.
+let fondsSimple = false; try { fondsSimple = localStorage.getItem('fondsSimple') === '1'; } catch(e){}
+const PAL = [[186,214,168],[140,182,222],[183,211,236],[220,234,246],[255,255,255]];   // estran, 0-2, 2-5, 5-10, 10-20 m
+const TuilesFonds = L.GridLayer.extend({
+  createTile(c, done){
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const img = new Image();
+    img.onload = () => { const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0);
+      if (fondsSimple) { const d = ctx.getImageData(0, 0, 256, 256), p = d.data;
+        for (let i = 0; i < p.length; i += 4) { if (!p[i+3]) continue; let k = 0, best = 1e9;
+          PAL.forEach((q, j) => { const e = (p[i]-q[0])**2 + (p[i+1]-q[1])**2 + (p[i+2]-q[2])**2; if (e < best) { best = e; k = j; } });
+          if (k >= 3) { p[i] = p[i+1] = p[i+2] = 255; } }
+        ctx.putImageData(d, 0, 0); }
+      done(null, cv); };
+    img.onerror = () => done(null, cv);
+    img.src = this.options.url.replace('{z}', c.z).replace('{x}', c.x).replace('{y}', c.y);
+    return cv;
+  }
+});
 const prof = L.layerGroup([
-  L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:14, maxZoom:18, zIndex:1, attribution:'Fonds © Shom (MNT de façade 100 m et côtiers 20 m, réf. PBMA)'}),
-  L.tileLayer('tiles/fonds20/{z}/{x}/{y}.png', {minZoom:15, maxNativeZoom:16, maxZoom:18, zIndex:1})]);
+  new TuilesFonds({url:'tiles/fonds/{z}/{x}/{y}.png', minZoom:8, maxNativeZoom:14, maxZoom:18, zIndex:1, attribution:'Fonds © Shom (MNT de façade 100 m et côtiers 20 m, réf. PBMA)'}),
+  new TuilesFonds({url:'tiles/fonds20/{z}/{x}/{y}.png', minZoom:15, maxNativeZoom:16, maxZoom:18, zIndex:1})]);
+// case à cocher dans le menu des calques
+const calqueSimple = L.layerGroup();
+function appliquerSimple(){ $('map').style.background = fondsSimple ? '#fff' : '#aad3df'; prof.eachLayer(l => l.redraw()); try { localStorage.setItem('fondsSimple', fondsSimple ? '1' : '0'); } catch(e){} }
 // Balisage en demi-taille : on affiche les tuiles du niveau de zoom supérieur en 128 px au lieu de 256 (symboles 2× plus petits, positions exactes)
 const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS', 16, {tileSize:128, zoomOffset:1, minZoom:12, maxZoom:18});
 const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
@@ -253,7 +275,10 @@ const calqueSondes = L.layerGroup().addTo(map);
 { const m = location.hash.match(/^#(-?[\d.]+),(-?[\d.]+),(\d+)/); if (m) map.setView([+m[1], +m[2]], +m[3]); }
 map.on('moveend', () => { const c = map.getCenter(); history.replaceState(null, '', `#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`); });
 const calqueNoms = L.layerGroup().addTo(map), calqueMouil = L.layerGroup().addTo(map);
-const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Fonds simplifiés : blanc au-delà de 5 m':calqueSimple, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+if (fondsSimple) calqueSimple.addTo(map);
+map.on('overlayadd overlayremove', e => { if (e.layer === calqueSimple) { fondsSimple = e.type === 'overlayadd'; appliquerSimple(); } });
+if (fondsSimple) setTimeout(appliquerSimple);
 // Le menu des calques sort de la carte pour passer au-dessus des barres
 { const box = document.createElement('div'); box.className = 'calques'; document.body.appendChild(box); box.appendChild(ctlCalques.getContainer()); }
 const calque = L.layerGroup().addTo(map);
