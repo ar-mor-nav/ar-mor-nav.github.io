@@ -2,7 +2,7 @@ name: Hauteurs d'eau
 
 on:
   schedule:
-    - cron: "41 */3 * * *"   # toutes les 3 heures (UTC)
+    - cron: "41 */4 * * *"   # toutes les 4 heures (UTC)
   workflow_dispatch:
   push:
     paths:
@@ -15,7 +15,7 @@ permissions:
 jobs:
   maj:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet numpy
@@ -25,7 +25,7 @@ jobs:
         run: |
           git config user.name "niveaux-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/niveaux.json data/harmo.json
+          git add -A data/marees data/harmo.json
           git diff --cached --quiet && exit 0
           git commit -m "Hauteurs d'eau Shom $(date -u +%Y-%m-%dT%H:%MZ)"
           for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 10; done

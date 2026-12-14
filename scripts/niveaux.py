@@ -114,6 +114,7 @@ def prolonger(id_, d):
         c = cache[id_] = {"t": datetime.now(timezone.utc).timestamp(), "coef": analyse(serie)}
         os.makedirs("data", exist_ok=True); json.dump(cache, open("data/harmo.json", "w"))
     predire = predicteur(c["coef"])
+    d["_predire"] = predire
     cle = lambda hh: datetime.fromtimestamp(hh * 3600, timezone.utc).astimezone(PARIS).strftime("%Y-%m-%dT%H:00")
     debut = int(datetime.now(timezone.utc).timestamp() // 3600) - 24
     heures = list(range(debut, debut + 24 * 33))            # environ un mois
@@ -130,26 +131,119 @@ def prolonger(id_, d):
     print(f"  {id_} prolongé de {len(d['astro'])} heures (écart Shom - marégraphe {d['calage']:+.2f} m)")
 
 
+# ---------- Ports secondaires : liste officielle des ports de marée du Shom (Saint-Malo -> La Rochelle) ----------
+def dans_zone(la, lo):
+    return 45.95 <= la <= 48.95 and -5.2 <= lo <= -1.0 and not (la > 48.5 and lo > -1.8)   # sans la Normandie
+
+
+def ports_shom():
+    u = ("https://services.data.shom.fr/INSPIRE/wfs?service=WFS&version=2.0.0&request=GetFeature"
+         "&typeNames=SPM_PORTS_WFS:liste_ports_spm_h2m&outputFormat=application/json")
+    out = []
+    for f in json.loads(get(u))["features"]:
+        p = f["properties"]
+        if p.get("pays") == "France" and p.get("lat") and dans_zone(p["lat"], p["lon"]):
+            out.append((p["cst"], p["toponyme"], float(p["lat"]), float(p["lon"])))
+    return out
+
+
+def maregraphes_sud():
+    """Marégraphes Shom (réseau RONIM, en service) au sud de la Vilaine, jusqu'à La Rochelle."""
+    out = []
+    try:
+        j = json.loads(get("https://services.data.shom.fr/maregraphie/service/tidegauges"))
+        L = j if isinstance(j, list) else (j.get("features") or j.get("data") or list(j.values())[0])
+        for x in L:
+            x = x.get("properties", x)
+            la, lo = float(x["latitude"]), float(x["longitude"])
+            if x.get("reseau") == "RONIM" and x.get("state") == "OK" and 45.95 <= la <= 47.45 and -3.0 <= lo <= -1.0:
+                out.append((x["name"].lower().replace("_", "-"), x["name"].replace("_", " ").title(), la, lo, int(x["shom_id"])))
+    except Exception as e:
+        print("liste des marégraphes indisponible :", e)
+    return out
+
+
+def heure_utc(cle):
+    return int(datetime.strptime(cle, "%Y-%m-%dT%H:%M").replace(tzinfo=PARIS).timestamp() // 3600)
+
+
+def transferer(d, ref):
+    """Marée astronomique d'un port secondaire : décalage horaire et rapport d'amplitude par rapport au port de
+    référence (méthode des concordances), ajustés sur les 4 jours de prévision Shom du port."""
+    import numpy as np
+    cles = sorted(d["hauteur"]); H = np.array([heure_utc(k) for k in cles], float); y = np.array([d["hauteur"][k] for k in cles])
+    best = None
+    for lag in range(-180, 181, 5):
+        x = ref(H - lag / 60); A = np.column_stack([np.ones_like(x), x]); c, *_ = np.linalg.lstsq(A, y, rcond=None)
+        r = float(np.sqrt(np.mean((A @ c - y) ** 2)))
+        if best is None or r < best[0]: best = (r, lag, c)
+    r, lag, (a, b) = best
+    debut = int(H[0]); fin = int(datetime.now(timezone.utc).timestamp() // 3600) + 24 * 32
+    dernier = int(H[-1])
+    hh = np.arange(dernier + 1, fin); v = a + b * ref(hh - lag / 60)
+    d["astro"] = []
+    for h, val in zip(hh, v):
+        k = datetime.fromtimestamp(int(h) * 3600, timezone.utc).astimezone(PARIS).strftime("%Y-%m-%dT%H:00")
+        d["hauteur"][k] = round(float(val), 2); d["astro"].append(k)
+    d["concordance"] = {"decalage_min": lag, "rapport": round(float(b), 3), "ecart_m": round(r, 2)}
+    return r
+
+
+def compacter(nom, la, lo, d):
+    """Format compact : tableaux horaires en centimètres à partir d'une heure UTC."""
+    hs = {heure_utc(k): v for k, v in d["hauteur"].items()}; ss = {heure_utc(k): v for k, v in d.get("surcote", {}).items()}
+    h0, h1 = min(hs), max(hs)
+    astro0 = min((heure_utc(k) for k in d.get("astro", [])), default=None)
+    return {"nom": nom, "lat": la, "lon": lo, "maregraphe": d.get("maregraphe"), "calage": d.get("calage"), "incertitude": d.get("incertitude"),
+            "concordance": d.get("concordance"), "h0": h0, "h": [round(hs[h] * 100) if h in hs else None for h in range(h0, h1 + 1)],
+            "s": [round(ss[h] * 100) if h in ss else None for h in range(h0, h1 + 1) if h <= max(ss, default=h0)],
+            "astro": None if astro0 is None else astro0 - h0}
+
+
+def calculer(la, lo, essais):
+    for la2, lo2 in [(round(la + a, 3), round(lo + b, 3)) for a, b in DECALAGES] + essais:
+        try:
+            d = spot(la2, lo2)
+            if d["hauteur"]: return la2, lo2, d
+        except Exception as e:
+            print("  échec", la2, lo2, e)
+    return None
+
+
 def main():
-    out = {"source": "Shom – océanogramme data.shom.fr (modèle TOLOSA, Shom et Météo-France)",
-           "genere": datetime.now(timezone.utc).isoformat(timespec="minutes"), "spots": {}}
-    for id_, nom, la, lo, mg in SPOTS:
-        for la2, lo2 in [(round(la + a, 3), round(lo + b, 3)) for a, b in DECALAGES] + REPLIS.get(id_, []):
-            try:
-                d = spot(la2, lo2); d["maregraphe"] = mg
-                print(id_, la2, lo2, len(d["hauteur"]), "heures")
-                if d["hauteur"]:
-                    try: prolonger(id_, d)
-                    except Exception as e: print("  prolongation impossible :", e)
-                    out["spots"][id_] = {"nom": nom, "lat": la2, "lon": lo2, **d}
-                    break
-            except Exception as e:
-                print("échec", id_, la2, lo2, e)
-    if not out["spots"]:
-        raise SystemExit("Aucune hauteur d'eau récupérée.")
-    os.makedirs("data", exist_ok=True)
-    with open("data/niveaux.json", "w") as f:
-        json.dump(out, f, separators=(",", ":"))
+    os.makedirs("data/marees", exist_ok=True)
+    index, refs = [], {}
+    # 1) ports équipés d'un marégraphe : prévision Shom + marée astronomique du marégraphe
+    for id_, nom, la, lo, mg in SPOTS + maregraphes_sud():
+        if any(abs(la - r[1]) < 0.01 and abs(lo - r[2]) < 0.015 for r in refs.values()): continue
+        res = calculer(la, lo, REPLIS.get(id_, []))
+        if not res: print("aucune donnée pour", id_); continue
+        la2, lo2, d = res; d["maregraphe"] = mg
+        try: prolonger(id_, d)
+        except Exception as e: print("  prolongation impossible :", id_, e)
+        if d.get("_predire"): refs[id_] = (d.pop("_predire"), la2, lo2)
+        json.dump(compacter(nom, la2, lo2, d), open(f"data/marees/{id_}.json", "w"), separators=(",", ":"))
+        index.append({"id": id_, "nom": nom, "lat": la2, "lon": lo2, "maregraphe": mg})
+        print(id_, len(d["hauteur"]), "heures")
+    # 2) ports secondaires officiels du Shom : prévision Shom à leur position + concordance avec le marégraphe le plus proche
+    for cst, nom, la, lo in ports_shom():
+        id_ = cst.lower().replace("_", "-")
+        if any(abs(la - p["lat"]) < 0.012 and abs(lo - p["lon"]) < 0.018 for p in index): continue
+        res = calculer(la, lo, [])
+        if not res: print("aucune donnée pour", nom); continue
+        la2, lo2, d = res
+        ref_id = min(refs, key=lambda k: (refs[k][1] - la) ** 2 + ((refs[k][2] - lo) * .68) ** 2) if refs else None
+        try:
+            if ref_id: r = transferer(d, refs[ref_id][0]); d["ref"] = ref_id
+        except Exception as e: print("  concordance impossible :", nom, e)
+        json.dump(compacter(nom, la, lo, d), open(f"data/marees/{id_}.json", "w"), separators=(",", ":"))
+        index.append({"id": id_, "nom": nom, "lat": la, "lon": lo, "ref": ref_id})
+        print(nom, "->", ref_id, d.get("concordance"))
+    if not index: raise SystemExit("Aucune hauteur d'eau récupérée.")
+    json.dump({"source": "Shom – océanogramme data.shom.fr (modèle TOLOSA) ; marée astronomique calculée à partir des marégraphes Shom",
+               "genere": datetime.now(timezone.utc).isoformat(timespec="minutes"), "ports": index},
+              open("data/marees/index.json", "w"), ensure_ascii=False, separators=(",", ":"))
+    print(len(index), "ports")
 
 
 if __name__ == "__main__":
