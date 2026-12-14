@@ -3,14 +3,23 @@ on: workflow_dispatch
 jobs:
   explorer:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Prépaquets
         run: |
           B=https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup
-          for G in LITTO3D_BZH_2018_2021_PACK_DL LITTO3D_FINISTR_2014_PACK_DL; do
-            P=$(curl -sS -A ar-mor "$B/$G" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['prepackageResources'][len(d['prepackageResources'])//2]['prepackageName'])")
-            echo "=== $G $P"; curl -sS -A ar-mor "$B/$G/prepackage/$P"; echo
-            F=$(curl -sS -A ar-mor "$B/$G/prepackage/$P" | python3 -c "import json,sys;d=json.load(sys.stdin);print(json.dumps(d)[:3000])")
-            echo "$F"
+          cat > t.py <<'PY'
+          import json, sys, urllib.request, concurrent.futures as cf
+          B = "https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup/"
+          g = sys.argv[1]
+          get = lambda u: json.load(urllib.request.urlopen(urllib.request.Request(B + u, headers={"User-Agent": "ar-mor"}), timeout=60))
+          noms = [p["prepackageName"] for p in get(g)["prepackageResources"]]
+          with cf.ThreadPoolExecutor(8) as ex: tailles = list(ex.map(lambda n: sum(f["fileSize"] for f in get(f"{g}/prepackage/{n}")["downloadFiles"]), noms))
+          print(g, len(noms), "prépaquets,", round(sum(tailles) / 1e9, 1), "Go ; min", min(tailles) // 1e6, "Mo, max", max(tailles) // 1e6, "Mo")
+          PY
+          python3 t.py LITTO3D_BZH_2018_2021_PACK_DL; python3 t.py LITTO3D_FINISTR_2014_PACK_DL
+          for G in "LITTO3D_BZH_2018_2021_PACK_DL 0275_6740" "LITTO3D_FINISTR_2014_PACK_DL 0165_6815"; do set -- $G
+            /usr/bin/time -f "%e s" curl -sS -A ar-mor -o p.7z "$B/$1/prepackage/$2/file/$2.7z"; ls -la p.7z
+            7z l p.7z | awk '{print $4, $5, $6}' | sed -E 's#[^/]*$##' | sort | uniq -c | sort -rn | head -15
+            7z l p.7z | grep -iE "\.asc|\.tif" | head -5; rm p.7z
           done
