@@ -186,7 +186,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
   <button class="btn" id="okAvert">J'ai compris et j'accepte</button>
 </div></div>
 <div id="grandBaro" hidden><div class="fond"></div><div class="carte" id="baroBig"></div></div>
-<div id="grandeRose" hidden><div class="fond"></div><div id="roseBig"></div><p>Toucher pour fermer</p></div>
+<div id="grandeRose" hidden><div class="fond"></div><div id="roseBig"></div><p id="roseInfo">Toucher pour fermer</p></div>
 <div id="panel">
   <h3><span id="ptitre">Marée</span><button class="btn" id="fermer">Fermer</button></h3>
   <div id="eaudet"></div>
@@ -238,31 +238,9 @@ function fondsDessus(){ if (fondsAuDessus) return; fondsAuDessus = true; prof.ea
 // Fonds marins façon carte marine : tuiles fabriquées depuis le MNT Shom du Morbihan (20 m), profondeurs sous les
 // plus basses mers astronomiques (≈ basse mer coef. 120). Jaune = terre, vert = estran, bleus puis blanc = profond.
 // zooms 8-14 partout ; au-delà, tuiles plus fines (zooms 15-16) là où le Shom a des relevés à 20 m (Morbihan, golfe normand-breton)
-// Version simplifiée (au choix) : seuls l'estran et les fonds de moins de 5 m sont détaillés, blanc au-delà (on passe partout).
-// Recoloriage des tuiles dans le navigateur : rien de plus à télécharger.
-let fondsSimple = false; try { fondsSimple = localStorage.getItem('fondsSimple') === '1'; } catch(e){}
-const PAL = [[186,214,168],[140,182,222],[183,211,236],[220,234,246],[255,255,255]];   // estran, 0-2, 2-5, 5-10, 10-20 m
-const TuilesFonds = L.GridLayer.extend({
-  createTile(c, done){
-    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const img = new Image();
-    img.onload = () => { const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0);
-      if (fondsSimple) { const d = ctx.getImageData(0, 0, 256, 256), p = d.data;
-        for (let i = 0; i < p.length; i += 4) { if (!p[i+3]) continue; let k = 0, best = 1e9;
-          PAL.forEach((q, j) => { const e = (p[i]-q[0])**2 + (p[i+1]-q[1])**2 + (p[i+2]-q[2])**2; if (e < best) { best = e; k = j; } });
-          if (k >= 3) { p[i] = p[i+1] = p[i+2] = 255; } }
-        ctx.putImageData(d, 0, 0); }
-      done(null, cv); };
-    img.onerror = () => done(null, cv);
-    img.src = this.options.url.replace('{z}', c.z).replace('{x}', c.x).replace('{y}', c.y);
-    return cv;
-  }
-});
 const prof = L.layerGroup([
-  new TuilesFonds({url:'tiles/fonds/{z}/{x}/{y}.png', minZoom:8, maxNativeZoom:14, maxZoom:18, zIndex:1, attribution:'Fonds © Shom (MNT de façade 100 m et côtiers 20 m, réf. PBMA)'}),
-  new TuilesFonds({url:'tiles/fonds20/{z}/{x}/{y}.png', minZoom:15, maxNativeZoom:16, maxZoom:18, zIndex:1})]);
-// case à cocher dans le menu des calques
-const calqueSimple = L.layerGroup();
-function appliquerSimple(){ $('map').style.background = fondsSimple ? '#fff' : '#aad3df'; prof.eachLayer(l => l.redraw()); try { localStorage.setItem('fondsSimple', fondsSimple ? '1' : '0'); } catch(e){} }
+  L.tileLayer('tiles/fonds/{z}/{x}/{y}.png', {minZoom:8, maxNativeZoom:14, maxZoom:18, zIndex:1, attribution:'Fonds © Shom (MNT de façade 100 m et côtiers 20 m, réf. PBMA)'}),
+  L.tileLayer('tiles/fonds20/{z}/{x}/{y}.png', {minZoom:15, maxNativeZoom:16, maxZoom:18, zIndex:1})]);
 // Balisage en demi-taille : on affiche les tuiles du niveau de zoom supérieur en 128 px au lieu de 256 (symboles 2× plus petits, positions exactes)
 const bali = shomTile('BALISAGE_PYR_PNG_3857_WMTS', 16, {tileSize:128, zoomOffset:1, minZoom:12, maxZoom:18});
 const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
@@ -275,10 +253,7 @@ const calqueSondes = L.layerGroup().addTo(map);
 { const m = location.hash.match(/^#(-?[\d.]+),(-?[\d.]+),(\d+)/); if (m) map.setView([+m[1], +m[2]], +m[3]); }
 map.on('moveend', () => { const c = map.getCenter(); history.replaceState(null, '', `#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`); });
 const calqueNoms = L.layerGroup().addTo(map), calqueMouil = L.layerGroup().addTo(map);
-const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Fonds simplifiés : blanc au-delà de 5 m':calqueSimple, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
-if (fondsSimple) calqueSimple.addTo(map);
-map.on('overlayadd overlayremove', e => { if (e.layer === calqueSimple) { fondsSimple = e.type === 'overlayadd'; appliquerSimple(); } });
-if (fondsSimple) setTimeout(appliquerSimple);
+const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
 // Le menu des calques sort de la carte pour passer au-dessus des barres
 { const box = document.createElement('div'); box.className = 'calques'; document.body.appendChild(box); box.appendChild(ctlCalques.getContainer()); }
 const calque = L.layerGroup().addTo(map);
@@ -767,8 +742,12 @@ $('btnNow').onclick = () => { idx = iNow; majFrise(true); dessiner(); };
 try { if (localStorage.getItem('avertissement') !== 'ok') $('avert').hidden = false; } catch(e) { $('avert').hidden = false; }
 $('okAvert').onclick = () => { try { localStorage.setItem('avertissement', 'ok'); } catch(e){} $('avert').hidden = true; };
 $('maree').onclick = ouvrirMaree;
+let capBoussole = null, capLisse = null, ecouteBoussole = false, tBoussole = 0;
 $('rose').innerHTML = roseSVG(false);
-$('rose').onclick = () => { $('roseBig').innerHTML = roseSVG(true); $('grandeRose').hidden = false; };
+demarrerBoussole();             // Android : direct ; iPhone : il faut une autorisation, demandée au premier toucher
+$('rose').onclick = async () => { await demarrerBoussole(); $('roseBig').innerHTML = roseSVG(true, capBoussole);
+  $('roseInfo').textContent = capBoussole != null ? 'Cap magnétique de l\'avant du téléphone (± 5°, faussé près du moteur ou de pièces métalliques) · toucher pour fermer' : 'Pas de capteur de boussole sur cet appareil · toucher pour fermer';
+  $('grandeRose').hidden = false; };
 $('grandeRose').onclick = () => { $('grandeRose').hidden = true; };
 // ---------- Grand baromètre : cadran gradué, tendance et indications générales ----------
 let baroDonnees = null;
@@ -873,9 +852,10 @@ function dessinerMaree(t){
     <text y="3" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">${coef ?? '–'}</text>
     <text y="12" text-anchor="middle" font-size="6.5" fill="#e2e8f0">${f(e.h,1)} m ${montant ? '↗' : '↘'}</text></svg>`;
 }
-// Boussole : petite rose cardinale ; en grand, toutes les valeurs de 5 en 5°
-function roseSVG(grand){
-  const R = grand ? 46 : 26; let g = '';
+// Boussole : la rose tourne avec le téléphone (capteur magnétique), le cap se lit sous le trait fixe en haut ;
+// sans capteur (ordinateur), rose fixe nord en haut
+function roseSVG(grand, cap){
+  const R = grand ? 46 : 26, rot = cap == null ? 0 : -cap; let g = '';
   for (let d = 0; d < 360; d += 5) {
     const r = d * Math.PI / 180, sn = Math.sin(r), cs = Math.cos(r);
     if (!grand && d % 30) continue;
@@ -884,12 +864,36 @@ function roseSVG(grand){
     if (grand && d % 10 === 0) g += `<text transform="rotate(${d}) translate(0 ${-R-2})" text-anchor="middle" font-size="3.6" font-weight="${d%90?600:800}" fill="${d%90?'#e2e8f0':'#fff'}">${d}</text>`;
     if (grand && d % 10 === 5) g += `<text transform="rotate(${d}) translate(0 ${-R+7.5})" text-anchor="middle" font-size="2.5" fill="#94a3b8">${d}</text>`;
   }
-  const lab = grand ? '' : [[0,'0'],[90,'90'],[180,'180'],[270,'270']].map(([d,t]) => { const r = d*Math.PI/180, q = R-10; return `<text x="${q*Math.sin(r)}" y="${-q*Math.cos(r)+2.5}" text-anchor="middle" font-size="7" font-weight="800" fill="#fff">${t}</text>`; }).join('');
-  const card = grand ? [[0,'N'],[90,'E'],[180,'S'],[270,'O']].map(([d,t]) => { const r=d*Math.PI/180, q=R-17; return `<text x="${q*Math.sin(r)}" y="${-q*Math.cos(r)+3}" text-anchor="middle" font-size="8" font-weight="800" fill="${d?'#fff':'#f87171'}">${t}</text>`; }).join('') : '';
-  const k = grand ? 0.42 : 0.55;
-  const aig = `<path d="M0 ${-R*k} L${R*0.08} 0 L0 ${R*0.07} L${-R*0.08} 0Z" fill="#f87171"/><path d="M0 ${R*k} L${R*0.08} 0 L0 ${-R*0.07} L${-R*0.08} 0Z" fill="#e2e8f0"/>`;
-  const vb = grand ? 54 : 31;
-  return `<svg viewBox="${-vb} ${-vb} ${2*vb} ${2*vb}"><circle r="${R}" fill="#0f2a44" stroke="var(--line)"/>${g}${lab}${card}${aig}</svg>`;
+  const q = grand ? R - 17 : R - 10, fs = grand ? 8 : 7;
+  const card = [[0,'N'],[90,'E'],[180,'S'],[270,'O']].map(([d,t]) => { const r = d*Math.PI/180;
+    return `<text transform="translate(${q*Math.sin(r)} ${-q*Math.cos(r)}) rotate(${-rot})" y="${fs*0.36}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${d?'#fff':'#f87171'}">${t}</text>`; }).join('');
+  const k = grand ? 0.42 : 0.5;
+  const aig = `<path d="M0 ${-R*k} L${R*0.08} 0 L${-R*0.08} 0Z" fill="#f87171"/><path d="M0 ${R*k} L${R*0.08} 0 L${-R*0.08} 0Z" fill="#e2e8f0" fill-opacity=".7"/>`;
+  const vb = grand ? 58 : 31;
+  // trait de foi fixe (avant du téléphone) et cap au centre
+  const foi = cap == null ? '' : grand ? `<path d="M0 ${-R-6} l3 -5 h-6z" fill="#fbbf24"/>` : `<path d="M0 ${-R-1} l3.5 -5 h-7z" fill="#fbbf24"/>`;
+  const txt = cap == null ? '' : `<rect x="${grand?-11:-11}" y="${grand?-5.5:-6}" width="22" height="${grand?11:12}" rx="3" fill="#0b1626" fill-opacity=".85"/><text y="${grand?3.2:3.5}" text-anchor="middle" font-size="${grand?8:9.5}" font-weight="800" fill="#fff">${String(Math.round(cap) % 360).padStart(3,'0')}°</text>`;
+  return `<svg viewBox="${-vb} ${-vb} ${2*vb} ${2*vb}"><circle r="${R}" fill="#0f2a44" stroke="var(--line)"/><g transform="rotate(${rot})">${g}${card}${aig}</g>${foi}${txt}</svg>`;
+}
+// Capteur d'orientation : cap magnétique de l'avant du téléphone, lissé
+function surOrientation(e){
+  let h = null;
+  if (e.webkitCompassHeading != null) h = e.webkitCompassHeading;                       // iPhone
+  else if (e.absolute !== false && e.alpha != null && e.type === 'deviceorientationabsolute') h = 360 - e.alpha;   // Android
+  if (h == null) return;
+  h = (h + ((screen.orientation && screen.orientation.angle) || window.orientation || 0) + 360) % 360;
+  capLisse = capLisse == null ? h : (capLisse + ((((h - capLisse) % 360) + 540) % 360 - 180) * 0.25 + 360) % 360;
+  capBoussole = capLisse;
+  const t = performance.now(); if (t - tBoussole < 80) return; tBoussole = t;
+  $('rose').innerHTML = roseSVG(false, capBoussole);
+  if (!$('grandeRose').hidden) $('roseBig').innerHTML = roseSVG(true, capBoussole);
+}
+async function demarrerBoussole(){
+  if (ecouteBoussole) return;
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return; } } catch(e) { return; }
+  ecouteBoussole = true;
+  if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', surOrientation);
+  else window.addEventListener('deviceorientation', surOrientation);
 }
 
 // ---------- Sondes : profondeur sous les plus basses mers (≈ basse mer coef. 120) ----------
