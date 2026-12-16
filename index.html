@@ -262,11 +262,27 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-L.Popup.mergeOptions({autoPanPaddingTopLeft:[12, 170], autoPanPaddingBottomRight:[12, 200]});
+L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
 // Position dans l'adresse (#lat,lon,zoom) : permet de rouvrir ou partager une vue
 { const m = location.hash.match(/^#(-?[\d.]+),(-?[\d.]+),(\d+)/); if (m) map.setView([+m[1], +m[2]], +m[3]); }
+// Bulle qui sortirait de l'écran (ou passerait sous les barres) : on décale la bulle seule, la pointe reste sur le point touché ;
+// trop haut, elle passe sous le point
+function recalerBulle(pp){
+  const c = pp && pp._container; if (!c || !map.hasLayer(pp)) return;
+  const w = c.querySelector('.leaflet-popup-content-wrapper'), tip = c.querySelector('.leaflet-popup-tip-container'); if (!w) return;
+  w.style.transform = ''; if (tip) tip.style.visibility = '';
+  const r = w.getBoundingClientRect(), m = map.getContainer().getBoundingClientRect(), marge = 8, haut = m.top + 150;
+  let dx = 0, dy = 0;
+  if (r.width > m.width - 2 * marge) dx = m.left + marge - r.left;
+  else if (r.left < m.left + marge) dx = m.left + marge - r.left;
+  else if (r.right > m.right - marge) dx = m.right - marge - r.right;
+  if (r.top < haut && tip) { const pointe = tip.getBoundingClientRect().bottom; dy = pointe + 34 - r.top; tip.style.visibility = 'hidden'; }
+  if (dx || dy) w.style.transform = `translate(${Math.round(dx)}px, ${Math.round(dy)}px)`;
+}
+map.on('popupopen', e => requestAnimationFrame(() => recalerBulle(e.popup)));
+map.on('zoomend moveend', () => { if (map._popup) recalerBulle(map._popup); });
 map.on('moveend', () => { const c = map.getCenter(); history.replaceState(null, '', `#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`); });
 const calqueNoms = L.layerGroup().addTo(map), calqueMouil = L.layerGroup().addTo(map);
 const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
@@ -1221,7 +1237,7 @@ function contenuFond(ll){
   }
   return html + `</table><small>Suit l'heure choisie dans le bandeau.</small>`;
 }
-function majFond(){ if (popFond && map.hasLayer(popFond)) popFond.setContent(`<div class="fondpop">${contenuFond(popFond.getLatLng())}</div>`); }
+function majFond(){ if (popFond && map.hasLayer(popFond)) { popFond.setContent(`<div class="fondpop">${contenuFond(popFond.getLatLng())}</div>`); recalerBulle(popFond); } }
 // Si une bulle est ouverte, toucher la carte la ferme simplement (sans afficher une nouvelle profondeur)
 map.on('preclick', () => { bulleOuverte = !outilMesure && !!(map._popup && map.hasLayer(map._popup)); });
 map.on('click', async e => {
@@ -1234,7 +1250,7 @@ map.on('click', async e => {
   await chargerSondes();
   const html = contenuFond(e.latlng);
   const n = ++nClic; repere.setLatLng(e.latlng).addTo(map);
-  popFond = L.popup({className:'pop', closeButton:true, maxWidth:300, offset:[0,-22], autoPan:true, autoPanPaddingTopLeft:[12, 170], autoPanPaddingBottomRight:[12, 200]}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`)
+  popFond = L.popup({className:'pop', closeButton:true, maxWidth:300, offset:[0,-22], autoPan:false}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`)
     .on('remove', () => { if (n === nClic) { repere.remove(); popFond = null; } }).openOn(map);
 });
 
