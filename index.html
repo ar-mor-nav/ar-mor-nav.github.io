@@ -158,6 +158,10 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .qgrille .coord b{font-size:clamp(18px,5.6vw,36px)}
 .qgrille i{font-style:normal;font-size:13px;opacity:.7}
 .qbas{display:flex;gap:10px;justify-content:center}.qbas button{background:none;border:1px solid currentColor;color:inherit;opacity:.6;border-radius:12px;padding:10px 18px;font:600 14px Inter,system-ui}
+/* Diagnostic des autorisations (TEMPORAIRE) */
+#diag{position:fixed;inset:0;z-index:1600;background:#0b1626;color:#e2e8f0;overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px 24px;font:14px/1.5 Inter,system-ui}
+#diag[hidden]{display:none}#diag h3{margin:0 0 10px;color:#fff}#diag .l{border-bottom:1px solid var(--line);padding:8px 0}#diag b.ok{color:#4ade80}#diag b.ko{color:#f87171}#diag b.att{color:#fbbf24}
+#diag small{display:block;color:#94a3b8}#diag button{margin-top:14px;width:100%;min-height:46px;border:0;border-radius:12px;background:var(--acc);color:#0b1626;font:700 15px Inter,system-ui}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -169,7 +173,8 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <div id="mesurePanel" hidden><span id="mesureTxt">Touche la carte pour poser des points</span><button id="mesureAnnul" title="Retirer le dernier point">↶</button><button id="mesureFin" title="Terminer">✕</button></div>
 <button class="outil" id="btnQuart" style="top:calc(max(8px,env(safe-area-inset-top)) + 162px)" aria-label="Mode quart" title="Mode quart : écran noir, infos essentielles, écran toujours allumé"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
 <div class="echelle" id="echelle"></div>
-<div id="quart" hidden><div class="qgrille" id="qGrille"></div><div class="qbas"><button id="qCouleur">Couleur</button><button id="qFin">Quitter</button></div></div>
+<div id="quart" hidden><div class="qgrille" id="qGrille"></div><div class="qbas"><button id="qCouleur">Couleur</button><button id="qDiag">Diagnostic</button><button id="qFin">Quitter</button></div></div>
+<div id="diag" hidden><div id="diagTxt"></div><button id="diagFin">Fermer</button></div>
 <div class="top">
   <div class="grp" id="modes">
     <button data-m="vent" id="bVent" aria-label="Vent"></button>
@@ -1198,6 +1203,39 @@ function basculerQuart(on){
 try { if (localStorage.getItem('quartRouge') !== '0') $('quart').classList.add('rouge'); } catch(e) { $('quart').classList.add('rouge'); }
 $('btnQuart').onclick = () => basculerQuart(true);
 $('qFin').onclick = () => basculerQuart(false);
+// ---------- Diagnostic des autorisations (TEMPORAIRE : à retirer une fois le GPS et la boussole réglés) ----------
+$('diagFin').onclick = () => { $('diag').hidden = true; };
+$('qDiag').onclick = async () => {
+  const L = [], ligne = (nom, etat, cls, aide = '') => L.push(`<div class="l">${nom} : <b class="${cls}">${etat}</b>${aide ? `<small>${aide}</small>` : ''}</div>`);
+  const aff = () => { $('diagTxt').innerHTML = '<h3>Diagnostic des autorisations</h3>' + L.join('') + '<div class="l"><small>Test en cours… (10 s maximum)</small></div>'; };
+  $('diag').hidden = false; L.length = 0;
+  const brave = !!(navigator.brave && await navigator.brave.isBrave().catch(() => false));
+  const nav = brave ? 'Brave' : /Chrome\//.test(navigator.userAgent) ? 'Chrome' : /Firefox\//.test(navigator.userAgent) ? 'Firefox' : 'autre';
+  ligne('Navigateur', nav + (matchMedia('(display-mode: standalone)').matches ? ' (appli installée)' : ' (onglet)'), 'ok');
+  ligne('Connexion sécurisée (https)', isSecureContext ? 'oui' : 'non', isSecureContext ? 'ok' : 'ko');
+  const perm = async n => { try { return (await navigator.permissions.query({name: n})).state; } catch(e) { return 'inconnu'; } };
+  const txt = {granted: ['autorisé', 'ok'], denied: ['refusé', 'ko'], prompt: ['à demander', 'att'], inconnu: ['non vérifiable', 'att']};
+  const reglage = brave ? 'Dans un onglet Brave normal : cadenas › Autorisations' : 'Cadenas à gauche de l\'adresse › Autorisations';
+  const pg = await perm('geolocation');
+  ligne('Autorisation « Position »', txt[pg][0], txt[pg][1], pg === 'denied' ? `${reglage} › Position › Autoriser. Puis Android : Paramètres › Applis › ${nav} › Autorisations › Position › autoriser, avec la position exacte.` : '');
+  for (const [n, nom] of [['accelerometer', 'Accéléromètre'], ['magnetometer', 'Magnétomètre'], ['gyroscope', 'Gyroscope']]) {
+    const e = await perm(n); ligne(`Autorisation « ${nom} »`, txt[e][0], txt[e][1], e === 'denied' ? `${reglage} › Capteurs de mouvement › Autoriser.` : '');
+  }
+  aff();
+  // capteur d'orientation : est-ce que des mesures arrivent vraiment ?
+  const recu = {abs: 0, rel: 0, alpha: false};
+  const fa = e => { recu.abs++; if (e.alpha != null) recu.alpha = true; }, fr = e => { recu.rel++; if (e.alpha != null || e.webkitCompassHeading != null) recu.alpha = true; };
+  addEventListener('deviceorientationabsolute', fa); addEventListener('deviceorientation', fr);
+  // position : vrai essai
+  const pos = await new Promise(r => { if (!navigator.geolocation) return r({err: 'pas de géolocalisation'});
+    navigator.geolocation.getCurrentPosition(p => r({ok: p.coords}), e => r({err: `${e.code === 1 ? 'refusée' : e.code === 2 ? 'indisponible (GPS du téléphone coupé ?)' : 'délai dépassé'} – ${e.message}`}), {enableHighAccuracy: true, timeout: 10000}); });
+  removeEventListener('deviceorientationabsolute', fa); removeEventListener('deviceorientation', fr);
+  ligne('Essai de position', pos.ok ? `reçue (± ${Math.round(pos.ok.accuracy)} m)` : pos.err, pos.ok ? 'ok' : 'ko',
+    pos.ok ? '' : /refus/.test(pos.err) ? 'Le navigateur ou Android refuse : voir la ligne « Position » ci-dessus.' : 'Active la localisation du téléphone (volet rapide) et réessaie dehors.');
+  ligne('Mesures de la boussole', recu.alpha ? `reçues (${recu.abs} absolues, ${recu.rel} relatives)` : (recu.abs + recu.rel) ? 'événements reçus mais vides' : 'aucune', recu.alpha ? 'ok' : 'ko',
+    recu.alpha ? '' : brave ? 'Brave bloque souvent les capteurs : autorise « Capteurs de mouvement » et désactive « Bloquer le fingerprinting » dans le bouclier pour ce site.' : 'Autorise « Capteurs de mouvement » pour ce site.');
+  $('diagTxt').innerHTML = '<h3>Diagnostic des autorisations</h3>' + L.join('') + '<div class="l"><small>Fais une capture de cet écran si un point reste rouge.</small></div>';
+};
 $('qCouleur').onclick = () => { const r = $('quart').classList.toggle('rouge'); try { localStorage.setItem('quartRouge', r ? '1' : '0'); } catch(e){} };
 $('mesureFin').onclick = () => basculerMesure(false);
 $('mesureAnnul').onclick = () => { if (outilMesure) { outilMesure.pts.pop(); dessinerMesure(); } };
