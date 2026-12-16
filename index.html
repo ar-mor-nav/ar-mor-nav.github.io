@@ -750,7 +750,7 @@ $('rose').onclick = async () => { await demarrerBoussole(); $('roseBig').innerHT
   $('roseInfo').textContent = capBoussole != null ? INFO_CAP : 'Recherche du capteur de boussole…';
   $('grandeRose').hidden = false;
   if (capBoussole == null) setTimeout(() => { if (capBoussole == null && !$('grandeRose').hidden)
-    $('roseInfo').textContent = 'Le navigateur ne transmet pas la boussole. Sur Android : Chrome › ⋮ › Paramètres › Paramètres des sites › Capteurs de mouvement › autoriser, puis recharger. Toucher pour fermer.'; }, 3000); };
+    $('roseInfo').textContent = 'Le navigateur ne transmet pas la boussole. Touche le cadenas à gauche de l\'adresse › Autorisations (ou Paramètres du site) › Capteurs de mouvement › Autoriser, puis recharge. Sur Brave, désactive aussi le blocage du fingerprinting dans le bouclier pour ce site. Toucher pour fermer.'; }, 3000); };
 $('grandeRose').onclick = () => { $('grandeRose').hidden = true; };
 // ---------- Grand baromètre : cadran gradué, tendance et indications générales ----------
 let baroDonnees = null;
