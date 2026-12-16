@@ -83,6 +83,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .pal{display:flex;gap:10px;flex-wrap:wrap}.pal i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
 .leg{flex-direction:column;align-items:flex-start;gap:3px}
 .leg[hidden]{display:none!important}
+.gpsinfo{display:flex;gap:10px;align-items:center;flex-wrap:wrap;align-self:flex-start;cursor:pointer;font-variant-numeric:tabular-nums}.gpsinfo b{font-size:15px;color:#fff}.gpsinfo small{opacity:.7}.gpsinfo[hidden]{display:none}
 .aide{border:1px solid var(--line);background:none;color:#fff;border-radius:50%;width:30px;height:30px;font:700 14px Inter,system-ui;cursor:pointer}
 .pal.mini{gap:4px;margin-left:auto}.pal.mini i{margin:0;width:8px;height:8px}
 #panel{position:fixed;z-index:1100;left:0;right:0;bottom:0;max-height:75vh;overflow:auto;background:#fff;color:#0a1a2a;border-radius:16px 16px 0 0;padding:14px 16px max(16px,env(safe-area-inset-bottom));box-shadow:0 -4px 20px #0005;transform:translateY(110%);transition:transform .25s}
@@ -170,6 +171,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 </div>
 
 <div class="bot">
+  <div class="info gpsinfo" id="gpsInfo" hidden></div>
   <div class="info leg" id="leg" hidden></div>
   <div class="timebox">
     <div class="row"><span id="tlabel">…</span><button class="maint" id="btnNow">Maintenant</button><span class="pal mini"><i style="background:var(--calm)"></i><i style="background:var(--ok)"></i><i style="background:var(--warn)"></i><i style="background:var(--bad)"></i></span><span id="etat" style="font-size:12px;opacity:.8"></span><button class="aide" id="btnLeg" aria-label="Légende">?</button></div>
@@ -1047,7 +1049,7 @@ const repere = L.marker([0, 0], {interactive:false, icon:L.divIcon({className:''
 let gpsId = null, suivi = false, maPos = null;
 const precision = L.circle([0, 0], {radius:1, color:'#38bdf8', weight:1, fillOpacity:.12, interactive:false});
 const moi = L.marker([0, 0], {zIndexOffset:1000, icon:L.divIcon({className:'', iconSize:null, html:'<div class="moi" id="moi"></div>'})});
-const dms = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a); return `${d}°${((a - d) * 60).toFixed(2).replace('.', ',').padStart(5, '0')}' ${v >= 0 ? p : n}`; };
+const dms = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a); return `${String(d).padStart(p === 'E' ? 3 : 2, '0')}°${((a - d) * 60).toFixed(2).replace('.', ',').padStart(5, '0')}' ${v >= 0 ? p : n}`; };
 function majBoutonGps(){ $('btnGps').className = 'gps' + (gpsId !== null ? (suivi ? ' suit' : ' on') : ''); }
 function dessinerMoi(){
   const el = document.getElementById('moi'); if (!el || !maPos) return;
@@ -1073,14 +1075,26 @@ function surPosition(p){
   if (premier) map.setView(ll, Math.max(map.getZoom(), 13));
   else if (suivi) { const t = map.getSize(); map.panInside(ll, {padding:[t.x * 0.3, t.y * 0.3]}); }   // ne bouge la carte que si on s'écarte du centre
   if (moi.isPopupOpen()) moi.setPopupContent(texteMoi());
+  majGpsInfo();
 }
+// Bandeau des coordonnées GPS (au-dessus de la frise) ; un appui copie la position (pratique pour la VHF)
+function majGpsInfo(){
+  const el = $('gpsInfo'); if (!maPos) { el.hidden = true; return; }
+  const v = maPos.speed != null ? maPos.speed * 1.94384 : null, cap = maPos.heading;
+  el.innerHTML = `<b>${dms(maPos.lat, 'N', 'S')}</b><b>${dms(maPos.lon, 'E', 'W')}</b>` +
+    (v != null ? `<span>${f(v, 1)} nd${v >= 0.7 && cap != null && !isNaN(cap) ? ` · ${String(Math.round(cap) % 360).padStart(3, '0')}°` : ''}</span>` : '') +
+    `<small>± ${Math.round(maPos.acc)} m</small>`;
+  el.hidden = false;
+}
+$('gpsInfo').onclick = () => { if (!maPos) return; const t = `${dms(maPos.lat, 'N', 'S')} ${dms(maPos.lon, 'E', 'W')}`;
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { const el = $('gpsInfo'), h = el.innerHTML; el.innerHTML = '<b>Position copiée</b>'; setTimeout(majGpsInfo, 1200); }).catch(() => {}); };
 function erreurGps(e){
   arreterGps();
   alert(e.code === 1 ? 'Position refusée : autorise la localisation pour ce site dans les réglages du navigateur.' : 'Position GPS indisponible pour le moment.');
 }
 function arreterGps(){
   if (gpsId !== null) navigator.geolocation.clearWatch(gpsId);
-  gpsId = null; suivi = false; maPos = null; moi.remove(); precision.remove(); majBoutonGps();
+  gpsId = null; suivi = false; maPos = null; moi.remove(); precision.remove(); majBoutonGps(); majGpsInfo();
 }
 $('btnGps').onclick = () => {
   if (!navigator.geolocation) return alert('La localisation n\'est pas disponible sur cet appareil.');
