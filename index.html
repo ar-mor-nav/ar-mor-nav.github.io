@@ -746,8 +746,11 @@ let capBoussole = null, capLisse = null, ecouteBoussole = false, tBoussole = 0;
 $('rose').innerHTML = roseSVG(false);
 demarrerBoussole();             // Android : direct ; iPhone : il faut une autorisation, demandée au premier toucher
 $('rose').onclick = async () => { await demarrerBoussole(); $('roseBig').innerHTML = roseSVG(true, capBoussole);
-  $('roseInfo').textContent = capBoussole != null ? 'Cap magnétique de l\'avant du téléphone (± 5°, faussé près du moteur ou de pièces métalliques) · toucher pour fermer' : 'Pas de capteur de boussole sur cet appareil · toucher pour fermer';
-  $('grandeRose').hidden = false; };
+  // le capteur peut mettre un instant à répondre : on attend 3 s avant de conclure
+  $('roseInfo').textContent = capBoussole != null ? INFO_CAP : 'Recherche du capteur de boussole…';
+  $('grandeRose').hidden = false;
+  if (capBoussole == null) setTimeout(() => { if (capBoussole == null && !$('grandeRose').hidden)
+    $('roseInfo').textContent = 'Le navigateur ne transmet pas la boussole. Sur Android : Chrome › ⋮ › Paramètres › Paramètres des sites › Capteurs de mouvement › autoriser, puis recharger. Toucher pour fermer.'; }, 3000); };
 $('grandeRose').onclick = () => { $('grandeRose').hidden = true; };
 // ---------- Grand baromètre : cadran gradué, tendance et indications générales ----------
 let baroDonnees = null;
@@ -879,21 +882,23 @@ function roseSVG(grand, cap){
 function surOrientation(e){
   let h = null;
   if (e.webkitCompassHeading != null) h = e.webkitCompassHeading;                       // iPhone
-  else if (e.absolute !== false && e.alpha != null && e.type === 'deviceorientationabsolute') h = 360 - e.alpha;   // Android
+  else if (e.alpha != null && (e.type === 'deviceorientationabsolute' || e.absolute === true)) h = 360 - e.alpha;   // Android (Chrome, Firefox…)
   if (h == null) return;
   h = (h + ((screen.orientation && screen.orientation.angle) || window.orientation || 0) + 360) % 360;
   capLisse = capLisse == null ? h : (capLisse + ((((h - capLisse) % 360) + 540) % 360 - 180) * 0.25 + 360) % 360;
   capBoussole = capLisse;
   const t = performance.now(); if (t - tBoussole < 80) return; tBoussole = t;
   $('rose').innerHTML = roseSVG(false, capBoussole);
-  if (!$('grandeRose').hidden) $('roseBig').innerHTML = roseSVG(true, capBoussole);
+  if (!$('grandeRose').hidden) { $('roseBig').innerHTML = roseSVG(true, capBoussole); $('roseInfo').textContent = INFO_CAP; }
 }
+const INFO_CAP = 'Cap magnétique de l\'avant du téléphone (± 5°, faussé près du moteur ou de pièces métalliques) · toucher pour fermer';
 async function demarrerBoussole(){
   if (ecouteBoussole) return;
   try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return; } } catch(e) { return; }
   ecouteBoussole = true;
-  if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', surOrientation);
-  else window.addEventListener('deviceorientation', surOrientation);
+  // on écoute les deux : selon le navigateur, le cap arrive par l'un ou par l'autre
+  window.addEventListener('deviceorientationabsolute', surOrientation);
+  window.addEventListener('deviceorientation', surOrientation);
 }
 
 // ---------- Sondes : profondeur sous les plus basses mers (≈ basse mer coef. 120) ----------
