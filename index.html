@@ -1101,9 +1101,11 @@ function majGpsInfo(){
 }
 $('gpsInfo').onclick = () => { if (!maPos) return; const t = `${dms(maPos.lat, 'N', 'S')} ${dms(maPos.lon, 'E', 'W')}`;
   (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { const el = $('gpsInfo'), h = el.innerHTML; el.innerHTML = '<b>Position copiée</b>'; setTimeout(majGpsInfo, 1200); }).catch(() => {}); };
+let gpsErreur = '';
 function erreurGps(e){
   arreterGps();
-  alert(e.code === 1 ? 'Position refusée : autorise la localisation pour ce site dans les réglages du navigateur.' : 'Position GPS indisponible pour le moment.');
+  gpsErreur = e.code === 1 ? 'Position refusée par le navigateur : autorise « Position » pour ce site (et pour l\'appli du navigateur dans les réglages Android).' : 'Position GPS indisponible pour le moment.';
+  if (!$('quart').hidden) majQuart(); else alert(gpsErreur);   // en mode quart : message dans la case, pas de fenêtre
 }
 function arreterGps(){
   if (gpsId !== null) navigator.geolocation.clearWatch(gpsId);
@@ -1174,7 +1176,7 @@ function majQuart(){
   if (maPos) { const v = maPos.speed != null ? maPos.speed * 1.94384 : null, cap = maPos.heading;
     c('Latitude', dms(maPos.lat, 'N', 'S'), '', 'coord'); c('Longitude', dms(maPos.lon, 'E', 'W'), '', 'coord');
     c('Vitesse fond', v != null ? f(v, 1) + ' nd' : '–'); c('Route fond', v != null && v >= 0.7 && cap != null && !isNaN(cap) ? String(Math.round(cap) % 360).padStart(3, '0') + '°' : '–'); }
-  else c('Position', 'GPS coupé', 'touche ici pour l\'activer', 'l qgps');
+  else c('Position', 'GPS coupé', gpsErreur || 'touche ici pour l\'activer', 'l qgps');
   if (capBoussole != null) c('Cap (boussole)', String(Math.round(capBoussole) % 360).padStart(3, '0') + '°', 'magnétique, ± 5°');
   const m = meteoIci();
   if (m) { const {h, k} = m, p = h.pressure_msl[k], d3 = k >= 3 ? p - h.pressure_msl[k - 3] : null;
@@ -1186,7 +1188,7 @@ function majQuart(){
     if (hEau != null) c(`Hauteur d'eau · ${sp.nom}`, f(hEau, 1) + ' m', h2 == null ? '' : h2 > hEau + 0.02 ? 'montante' : h2 < hEau - 0.02 ? 'descendante' : 'étale');
     if (ex) c(ex.pm ? 'Prochaine PM' : 'Prochaine BM', hm(ex.t), `${f(ex.h + biaisA(sp, ex.t), 1)} m`); }
   $('qGrille').innerHTML = cases.join('');
-  const g = $('qGrille').querySelector('.qgps'); if (g) g.onclick = () => $('btnGps').click();
+  const g = $('qGrille').querySelector('.qgps'); if (g) g.onclick = () => { gpsErreur = ''; $('btnGps').click(); };
 }
 function basculerQuart(on){
   $('quart').hidden = !on; clearInterval(tQuart);
