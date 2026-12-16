@@ -119,7 +119,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 #mesurePanel[hidden]{display:none}#mesurePanel b{font-size:15px;color:#fbbf24}
 #mesurePanel button{border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;border-radius:10px;min-width:38px;height:34px;font:700 14px Inter,system-ui;cursor:pointer}
 .etiqM{transform:translate(10px,-50%);background:#0b1626e6;color:#fff;font:700 11px Inter,system-ui;padding:2px 6px;border-radius:7px;border:1px solid #fbbf24;white-space:nowrap;pointer-events:none}
-.echelle{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 162px);z-index:1000;pointer-events:none;
+.echelle{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 216px);z-index:1000;pointer-events:none;
   background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:10px;padding:4px 8px 5px;color:#e2e8f0;font:700 11px Inter,system-ui;text-align:center}
 .echelle i{display:block;height:6px;margin-top:3px;border:2px solid #e2e8f0;border-top:0;border-radius:0 0 2px 2px}
 .calques{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:1100}
@@ -147,6 +147,17 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 /* Sur grand écran, le panneau marée devient une fenêtre à droite au lieu d'occuper toute la largeur */
 @media (min-width:760px){#panel{left:auto;right:16px;bottom:16px;width:440px;max-height:calc(100vh - 140px);border-radius:16px}#panel:not(.open){transform:translateX(120%)}}
 @media (max-width:520px){.grp button{padding:7px 9px;font-size:13px;min-height:38px}.info{font-size:12px;padding:6px 9px}}
+/* Mode quart : fond noir (AMOLED : presque rien consommé), gros chiffres, rouge la nuit */
+#quart{position:fixed;inset:0;z-index:1500;background:#000;color:#9ca3af;display:flex;flex-direction:column;padding:max(16px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom));font-family:Inter,system-ui;user-select:none}
+#quart[hidden]{display:none}#quart.rouge{color:#b91c1c}
+.qgrille{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;align-content:center}
+.qgrille .q{display:flex;flex-direction:column;min-width:0}.qgrille .q.l{grid-column:1/-1;align-items:center}
+.qgrille small{font-size:12px;opacity:.65;letter-spacing:.06em;text-transform:uppercase}
+.qgrille b{font-size:clamp(22px,7vw,40px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap}
+.qgrille .heure b{font-size:clamp(64px,24vw,150px);font-weight:600;line-height:1}
+.qgrille .coord b{font-size:clamp(18px,5.6vw,36px)}
+.qgrille i{font-style:normal;font-size:13px;opacity:.7}
+.qbas{display:flex;gap:10px;justify-content:center}.qbas button{background:none;border:1px solid currentColor;color:inherit;opacity:.6;border-radius:12px;padding:10px 18px;font:600 14px Inter,system-ui}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -156,7 +167,9 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <button class="gps" id="btnGps" aria-label="Ma position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>
 <button class="outil" id="btnMesure" aria-label="Mesurer une distance" title="Mesurer une distance et un cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17 17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
 <div id="mesurePanel" hidden><span id="mesureTxt">Touche la carte pour poser des points</span><button id="mesureAnnul" title="Retirer le dernier point">↶</button><button id="mesureFin" title="Terminer">✕</button></div>
+<button class="outil" id="btnQuart" style="top:calc(max(8px,env(safe-area-inset-top)) + 162px)" aria-label="Mode quart" title="Mode quart : écran noir, infos essentielles, écran toujours allumé"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
 <div class="echelle" id="echelle"></div>
+<div id="quart" hidden><div class="qgrille" id="qGrille"></div><div class="qbas"><button id="qCouleur">Couleur</button><button id="qFin">Quitter</button></div></div>
 <div class="top">
   <div class="grp" id="modes">
     <button data-m="vent" id="bVent" aria-label="Vent"></button>
@@ -1144,6 +1157,46 @@ function basculerMesure(on){
   map.closePopup(); dessinerMesure();
 }
 $('btnMesure').onclick = () => basculerMesure(!outilMesure);
+
+// ---------- Mode quart : écran noir toujours allumé avec l'essentiel ----------
+let verrouEcran = null, tQuart = null;
+async function garderEcran(){ try { if ('wakeLock' in navigator && !$('quart').hidden) verrouEcran = await navigator.wakeLock.request('screen'); } catch(e){} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('quart').hidden) garderEcran(); });
+function meteoIci(){
+  if (!zone || !zone.vent) return null;
+  const p = maPos ? [maPos.lat, maPos.lon] : [map.getCenter().lat, map.getCenter().lng], h = plusProche(zone.vent, p).hourly;
+  const k = h.time.indexOf(nowKey()); return k < 0 ? null : {h, k};
+}
+function majQuart(){
+  const now = new Date(), hh = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`, cases = [];
+  const c = (t, v, x = '', cls = '') => cases.push(`<div class="q ${cls}"><small>${t}</small><b>${v}</b>${x ? `<i>${x}</i>` : ''}</div>`);
+  c('', hh, `${jours[now.getDay()]} ${now.getDate()}/${now.getMonth() + 1}`, 'l heure');
+  if (maPos) { const v = maPos.speed != null ? maPos.speed * 1.94384 : null, cap = maPos.heading;
+    c('Latitude', dms(maPos.lat, 'N', 'S'), '', 'coord'); c('Longitude', dms(maPos.lon, 'E', 'W'), '', 'coord');
+    c('Vitesse fond', v != null ? f(v, 1) + ' nd' : '–'); c('Route fond', v != null && v >= 0.7 && cap != null && !isNaN(cap) ? String(Math.round(cap) % 360).padStart(3, '0') + '°' : '–'); }
+  else c('Position', 'GPS coupé', 'touche ici pour l\'activer', 'l qgps');
+  if (capBoussole != null) c('Cap (boussole)', String(Math.round(capBoussole) % 360).padStart(3, '0') + '°', 'magnétique, ± 5°');
+  const m = meteoIci();
+  if (m) { const {h, k} = m, p = h.pressure_msl[k], d3 = k >= 3 ? p - h.pressure_msl[k - 3] : null;
+    c('Vent', `${f(h.wind_speed_10m[k])} kn`, `de ${card(h.wind_direction_10m[k])} · rafales ${f(h.wind_gusts_10m[k])}`);
+    c('Pression', `${Math.round(p)} hPa`, d3 == null ? '' : `${d3 > 0 ? '+' : ''}${f(d3, 1)} en 3 h${d3 <= -3 ? ' · baisse rapide !' : ''}`); }
+  const sp = typeof spotPanneau === 'function' ? spotPanneau() : null;
+  if (sp && sp.charge !== false) { const t = Date.now(), hEau = hauteurA(sp, t), h2 = hauteurA(sp, t + 1800e3);
+    const ex = extremes(sp).find(x => x.t > t), hm = d => `${new Date(d).getHours()}h${String(new Date(d).getMinutes()).padStart(2,'0')}`;
+    if (hEau != null) c(`Hauteur d'eau · ${sp.nom}`, f(hEau, 1) + ' m', h2 == null ? '' : h2 > hEau + 0.02 ? 'montante' : h2 < hEau - 0.02 ? 'descendante' : 'étale');
+    if (ex) c(ex.pm ? 'Prochaine PM' : 'Prochaine BM', hm(ex.t), `${f(ex.h + biaisA(sp, ex.t), 1)} m`); }
+  $('qGrille').innerHTML = cases.join('');
+  const g = $('qGrille').querySelector('.qgps'); if (g) g.onclick = () => $('btnGps').click();
+}
+function basculerQuart(on){
+  $('quart').hidden = !on; clearInterval(tQuart);
+  if (on) { majQuart(); tQuart = setInterval(majQuart, 5000); garderEcran(); try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch(e){} }
+  else { try { verrouEcran && verrouEcran.release(); } catch(e){} verrouEcran = null; try { document.fullscreenElement && document.exitFullscreen(); } catch(e){} }
+}
+try { if (localStorage.getItem('quartRouge') !== '0') $('quart').classList.add('rouge'); } catch(e) { $('quart').classList.add('rouge'); }
+$('btnQuart').onclick = () => basculerQuart(true);
+$('qFin').onclick = () => basculerQuart(false);
+$('qCouleur').onclick = () => { const r = $('quart').classList.toggle('rouge'); try { localStorage.setItem('quartRouge', r ? '1' : '0'); } catch(e){} };
 $('mesureFin').onclick = () => basculerMesure(false);
 $('mesureAnnul').onclick = () => { if (outilMesure) { outilMesure.pts.pop(); dessinerMesure(); } };
 
