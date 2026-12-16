@@ -262,6 +262,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
+L.Popup.mergeOptions({autoPanPaddingTopLeft:[12, 170], autoPanPaddingBottomRight:[12, 200]});
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
 // Position dans l'adresse (#lat,lon,zoom) : permet de rouvrir ou partager une vue
@@ -1233,7 +1234,7 @@ map.on('click', async e => {
   await chargerSondes();
   const html = contenuFond(e.latlng);
   const n = ++nClic; repere.setLatLng(e.latlng).addTo(map);
-  popFond = L.popup({className:'pop', closeButton:true, maxWidth:300, offset:[0,-22], autoPan:false}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`)
+  popFond = L.popup({className:'pop', closeButton:true, maxWidth:300, offset:[0,-22], autoPan:true, autoPanPaddingTopLeft:[12, 170], autoPanPaddingBottomRight:[12, 200]}).setLatLng(e.latlng).setContent(`<div class="fondpop">${html}</div>`)
     .on('remove', () => { if (n === nClic) { repere.remove(); popFond = null; } }).openOn(map);
 });
 
