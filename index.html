@@ -164,8 +164,8 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .qbas{display:flex;gap:10px;justify-content:center}.qbas button{background:none;border:1px solid currentColor;color:inherit;opacity:.6;border-radius:12px;padding:10px 18px;font:600 14px Inter,system-ui}
 /* Graduations lat/lon sur les bords de la carte */
 #graticule{position:fixed;inset:0;z-index:900;pointer-events:none;font:700 10px Inter,system-ui;color:#0b1626}
-#graticule span{position:absolute;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
-#graticule i{position:absolute;background:#0b1626}
+#graticule span{position:absolute;left:0;top:0;will-change:transform;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
+#graticule i{position:absolute;will-change:transform;background:#0b1626}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -273,7 +273,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = 81;   // numéro de version affiché dans la légende (?), identique à sw.js
+const APP_V = 82;   // numéro de version affiché dans la légende (?), identique à sw.js
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
@@ -1166,28 +1166,39 @@ function majEchelle(){
 map.on('zoomend moveend resize', majEchelle); majEchelle();
 // Graduations : latitudes sur le bord gauche, longitudes en bas (au-dessus du bandeau), pas « rond » selon le zoom,
 // en degrés, minutes et secondes ; mises à jour pendant le déplacement
+const gratEls = new Map();   // une graduation = un trait + un texte, réutilisés pendant le déplacement (pas de clignotement)
+function gradu(cle, txt, xt, yt, xl, yl, vertical){
+  let g = gratEls.get(cle);
+  if (!g) { const i = document.createElement('i'), sp = document.createElement('span'); sp.textContent = txt;
+    i.style.cssText = vertical ? 'width:1.5px;height:8px;left:0;top:0' : 'width:8px;height:1.5px;left:0;top:0';
+    $('graticule').append(i, sp); g = {i, sp}; gratEls.set(cle, g); }
+  g.i.style.transform = `translate(${xt.toFixed(1)}px,${yt.toFixed(1)}px)`; g.sp.style.transform = `translate(${xl.toFixed(1)}px,${yl.toFixed(1)}px)`; g.vu = true;
+}
 function majGraticule(){
-  const T = map.getSize(), el = $('graticule'), b = map.getBounds(), bot = document.querySelector('.bot').getBoundingClientRect().top - map.getContainer().getBoundingClientRect().top;
-  const sPx = Math.abs(map.latLngToContainerPoint([b.getCenter().lat + 1/3600, b.getCenter().lng]).y - map.latLngToContainerPoint(b.getCenter()).y);   // px par seconde d'arc
-  const pas = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 18000].find(x => x * sPx >= 90) || 36000;   // en secondes d'arc
-  const fmt = (v, p, n, dd) => { let t = Math.round(Math.abs(v) * 3600); const d = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sc = t % 60;
+  const T = map.getSize(), b = map.getBounds(), bot = document.querySelector('.bot').getBoundingClientRect().top - map.getContainer().getBoundingClientRect().top;
+  const c = map.latLngToContainerPoint(b.getCenter());
+  const sLat = Math.abs(map.latLngToContainerPoint([b.getCenter().lat + 1/3600, b.getCenter().lng]).y - c.y);   // px par seconde de latitude
+  const sLon = Math.abs(map.latLngToContainerPoint([b.getCenter().lat, b.getCenter().lng + 1/3600]).x - c.x);   // px par seconde de longitude
+  const PAS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 18000, 36000];
+  const pasLat = PAS.find(x => x * sLat >= 70) || 36000, pasLon = PAS.find(x => x * sLon >= 125) || 36000;   // les longitudes sont plus larges à écrire
+  const fmt = (v, p, n, dd) => { const t = Math.round(Math.abs(v) * 3600), d = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sc = t % 60;
     return `${String(d).padStart(dd, '0')}°${String(m).padStart(2, '0')}'${String(sc).padStart(2, '0')}" ${v >= 0 ? p : n}`; };
-  let h = '';
-  for (let k = Math.ceil(b.getSouth() * 3600 / pas) * pas; k <= b.getNorth() * 3600; k += pas) {
-    const y = map.latLngToContainerPoint([k / 3600, b.getWest()]).y; if (y < 4 || y > bot - 8) continue;
-    h += `<i style="left:0;top:${y.toFixed(1)}px;width:8px;height:1.5px"></i><span style="left:10px;top:${(y - 6).toFixed(1)}px">${fmt(k / 3600, 'N', 'S', 2)}</span>`;
+  gratEls.forEach(g => g.vu = false);
+  for (let k = Math.ceil(b.getSouth() * 3600 / pasLat) * pasLat; k <= b.getNorth() * 3600; k += pasLat) {
+    const y = map.latLngToContainerPoint([k / 3600, b.getWest()]).y; if (y < 4 || y > bot - 30) continue;
+    gradu('la' + k, fmt(k / 3600, 'N', 'S', 2), 0, y, 10, y - 7, false);
   }
   const yb = Math.min(T.y, bot) - 2;
-  for (let k = Math.ceil(b.getWest() * 3600 / pas) * pas; k <= b.getEast() * 3600; k += pas) {
-    const x = map.latLngToContainerPoint([b.getSouth(), k / 3600]).x; if (x < 70 || x > T.x - 120) continue;
-    h += `<i style="left:${x.toFixed(1)}px;top:${yb - 8}px;width:1.5px;height:8px"></i><span style="left:${(x + 3).toFixed(1)}px;top:${yb - 20}px">${fmt(k / 3600, 'E', 'W', 3)}</span>`;
+  for (let k = Math.ceil(b.getWest() * 3600 / pasLon) * pasLon; k <= b.getEast() * 3600; k += pasLon) {
+    const x = map.latLngToContainerPoint([b.getSouth(), k / 3600]).x; if (x < 150 || x > T.x - 120) continue;   // pas sur les latitudes ni sur l'échelle
+    gradu('lo' + k, fmt(k / 3600, 'E', 'W', 3), x, yb - 8, x + 3, yb - 22, true);
   }
-  el.innerHTML = h;
+  gratEls.forEach((g, k) => { if (!g.vu) { g.i.remove(); g.sp.remove(); gratEls.delete(k); } });
 }
 let rafGrat = null;
 map.on('move zoom', () => { if (!rafGrat) rafGrat = requestAnimationFrame(() => { rafGrat = null; majGraticule(); }); });
 map.on('zoomend moveend resize', majGraticule); setTimeout(majGraticule, 500); addEventListener('resize', majGraticule);
-map.on('zoomstart', () => { $('graticule').style.opacity = 0; }); map.on('zoomend', () => { $('graticule').style.opacity = 1; });
+map.on('zoomstart', () => { $('graticule').style.visibility = 'hidden'; }); map.on('zoomend', () => { majGraticule(); $('graticule').style.visibility = ''; });
 
 map.on('dragstart', () => { if (suivi) { suivi = false; majBoutonGps(); } });
 map.on('zoomend', dessinerMoi);
