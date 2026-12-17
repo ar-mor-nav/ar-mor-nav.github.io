@@ -165,7 +165,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 /* Graduations lat/lon sur les bords de la carte */
 #graticule{position:fixed;inset:0;z-index:900;pointer-events:none;font:700 10px Inter,system-ui;color:#0b1626}
 #graticule span{position:absolute;left:0;top:0;will-change:transform;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
-#graticule i{position:absolute;will-change:transform;background:#0b1626}
+#graticule i{position:absolute;will-change:transform;background:#0b1626}#graticule b{position:absolute;left:0;top:0;will-change:transform;background:rgba(11,22,38,.22)}#graticule[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -177,7 +177,8 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <div id="mesurePanel" hidden><span id="mesureTxt">Touche la carte pour poser des points</span><button id="mesureAnnul" title="Retirer le dernier point">↶</button><button id="mesureFin" title="Terminer">✕</button></div>
 <button class="outil" id="btnQuart" style="top:calc(max(8px,env(safe-area-inset-top)) + 162px)" aria-label="Mode quart" title="Mode quart : écran noir, infos essentielles, écran toujours allumé"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
 <button class="outil" id="btnAis" style="top:calc(max(8px,env(safe-area-inset-top)) + 216px)" aria-label="Bateaux autour (AIS)" title="Bateaux autour : ouvre MarineTraffic sur cette zone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15h18l-2.5 4.5h-13z"/><path d="M12 3v12M12 4l6 9h-6"/><path d="M12 6l-4 7h4"/></svg></button>
-<div id="graticule"></div>
+<button class="outil" id="btnGrille" style="top:calc(max(8px,env(safe-area-inset-top)) + 270px)" aria-label="Coordonnées et quadrillage" title="Afficher / masquer les coordonnées et le quadrillage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v18M16 3v18M3 8h18M3 16h18"/></svg></button>
+<div id="graticule" hidden></div>
 <div id="quart" hidden><div class="qgrille" id="qGrille"></div><div class="qbas"><button id="qCouleur">Couleur</button><button id="qFin">Quitter</button></div></div>
 <div class="top">
   <div class="grp" id="modes">
@@ -273,7 +274,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = 82;   // numéro de version affiché dans la légende (?), identique à sw.js
+const APP_V = 83;   // numéro de version affiché dans la légende (?), identique à sw.js
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
@@ -1169,16 +1170,18 @@ map.on('zoomend moveend resize', majEchelle); majEchelle();
 const gratEls = new Map();   // une graduation = un trait + un texte, réutilisés pendant le déplacement (pas de clignotement)
 function gradu(cle, txt, xt, yt, xl, yl, vertical){
   let g = gratEls.get(cle);
-  if (!g) { const i = document.createElement('i'), sp = document.createElement('span'); sp.textContent = txt;
+  if (!g) { const i = document.createElement('i'), sp = document.createElement('span'), l = document.createElement('b'); sp.textContent = txt;
     i.style.cssText = vertical ? 'width:1.5px;height:8px;left:0;top:0' : 'width:8px;height:1.5px;left:0;top:0';
-    $('graticule').append(i, sp); g = {i, sp}; gratEls.set(cle, g); }
-  g.i.style.transform = `translate(${xt.toFixed(1)}px,${yt.toFixed(1)}px)`; g.sp.style.transform = `translate(${xl.toFixed(1)}px,${yl.toFixed(1)}px)`; g.vu = true;
+    l.style.cssText = vertical ? 'width:1px;height:100%' : 'height:1px;width:100%';
+    $('graticule').append(l, i, sp); g = {i, sp, l}; gratEls.set(cle, g); }
+  g.i.style.transform = `translate(${xt.toFixed(1)}px,${yt.toFixed(1)}px)`; g.sp.style.transform = `translate(${xl.toFixed(1)}px,${yl.toFixed(1)}px)`;
+  g.l.style.transform = vertical ? `translateX(${xt.toFixed(1)}px)` : `translateY(${yt.toFixed(1)}px)`; g.vu = true;
 }
 function majGraticule(){
   const T = map.getSize(), b = map.getBounds(), bot = document.querySelector('.bot').getBoundingClientRect().top - map.getContainer().getBoundingClientRect().top;
-  const c = map.latLngToContainerPoint(b.getCenter());
-  const sLat = Math.abs(map.latLngToContainerPoint([b.getCenter().lat + 1/3600, b.getCenter().lng]).y - c.y);   // px par seconde de latitude
-  const sLon = Math.abs(map.latLngToContainerPoint([b.getCenter().lat, b.getCenter().lng + 1/3600]).x - c.x);   // px par seconde de longitude
+  if ($('graticule').hidden) return;
+  // pas calculé pour une latitude fixe (47,5°) : il ne dépend que du zoom et ne bascule pas pendant le déplacement
+  const z = map.getZoom(), pxDeg = 256 * 2 ** z / 360, sLon = pxDeg / 3600, sLat = sLon / Math.cos(47.5 * Math.PI / 180);
   const PAS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 18000, 36000];
   const pasLat = PAS.find(x => x * sLat >= 70) || 36000, pasLon = PAS.find(x => x * sLon >= 125) || 36000;   // les longitudes sont plus larges à écrire
   const fmt = (v, p, n, dd) => { const t = Math.round(Math.abs(v) * 3600), d = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sc = t % 60;
@@ -1193,11 +1196,15 @@ function majGraticule(){
     const x = map.latLngToContainerPoint([b.getSouth(), k / 3600]).x; if (x < 150 || x > T.x - 120) continue;   // pas sur les latitudes ni sur l'échelle
     gradu('lo' + k, fmt(k / 3600, 'E', 'W', 3), x, yb - 8, x + 3, yb - 22, true);
   }
-  gratEls.forEach((g, k) => { if (!g.vu) { g.i.remove(); g.sp.remove(); gratEls.delete(k); } });
+  gratEls.forEach((g, k) => { if (!g.vu) { g.i.remove(); g.sp.remove(); g.l.remove(); gratEls.delete(k); } });
 }
 let rafGrat = null;
 map.on('move zoom', () => { if (!rafGrat) rafGrat = requestAnimationFrame(() => { rafGrat = null; majGraticule(); }); });
-map.on('zoomend moveend resize', majGraticule); setTimeout(majGraticule, 500); addEventListener('resize', majGraticule);
+map.on('zoomend moveend resize', majGraticule); addEventListener('resize', majGraticule);
+function basculerGrille(on){ $('graticule').hidden = !on; $('btnGrille').classList.toggle('on', on);
+  try { localStorage.setItem('grille', on ? '1' : '0'); } catch(e){} if (on) majGraticule(); }
+$('btnGrille').onclick = () => basculerGrille($('graticule').hidden);
+try { if (localStorage.getItem('grille') === '1') setTimeout(() => basculerGrille(true), 400); } catch(e){}
 map.on('zoomstart', () => { $('graticule').style.visibility = 'hidden'; }); map.on('zoomend', () => { majGraticule(); $('graticule').style.visibility = ''; });
 
 map.on('dragstart', () => { if (suivi) { suivi = false; majBoutonGps(); } });
