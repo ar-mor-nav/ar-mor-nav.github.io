@@ -123,7 +123,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 #mesurePanel[hidden]{display:none}#mesurePanel b{font-size:15px;color:#fbbf24}
 #mesurePanel button{border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;border-radius:10px;min-width:38px;height:34px;font:700 14px Inter,system-ui;cursor:pointer}
 .etiqM{transform:translate(10px,-50%);background:#0b1626e6;color:#fff;font:700 11px Inter,system-ui;padding:2px 6px;border-radius:7px;border:1px solid #fbbf24;white-space:nowrap;pointer-events:none}
-.echelle{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 270px);z-index:1000;pointer-events:none;
+.echelle{align-self:flex-end;pointer-events:none!important;
   background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:10px;padding:4px 8px 5px;color:#e2e8f0;font:700 11px Inter,system-ui;text-align:center}
 .echelle i{display:block;height:6px;margin-top:3px;border:2px solid #e2e8f0;border-top:0;border-radius:0 0 2px 2px}
 .calques{position:fixed;right:max(10px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));z-index:1100}
@@ -177,7 +177,6 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <div id="mesurePanel" hidden><span id="mesureTxt">Touche la carte pour poser des points</span><button id="mesureAnnul" title="Retirer le dernier point">↶</button><button id="mesureFin" title="Terminer">✕</button></div>
 <button class="outil" id="btnQuart" style="top:calc(max(8px,env(safe-area-inset-top)) + 162px)" aria-label="Mode quart" title="Mode quart : écran noir, infos essentielles, écran toujours allumé"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
 <button class="outil" id="btnAis" style="top:calc(max(8px,env(safe-area-inset-top)) + 216px)" aria-label="Bateaux autour (AIS)" title="Bateaux autour : ouvre MarineTraffic sur cette zone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15h18l-2.5 4.5h-13z"/><path d="M12 3v12M12 4l6 9h-6"/><path d="M12 6l-4 7h4"/></svg></button>
-<div class="echelle" id="echelle"></div>
 <div id="graticule"></div>
 <div id="quart" hidden><div class="qgrille" id="qGrille"></div><div class="qbas"><button id="qCouleur">Couleur</button><button id="qFin">Quitter</button></div></div>
 <div class="top">
@@ -194,6 +193,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 </div>
 
 <div class="bot">
+  <div class="echelle" id="echelle"></div>
   <button class="mini" id="btnDeplier" hidden aria-label="Afficher le bandeau horaire"></button>
   <div class="info gpsinfo" id="gpsInfo" hidden></div>
   <div class="info leg" id="leg" hidden></div>
@@ -273,7 +273,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = 80;   // numéro de version affiché dans la légende (?), identique à sw.js
+const APP_V = 81;   // numéro de version affiché dans la légende (?), identique à sw.js
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
@@ -1164,26 +1164,30 @@ function majEchelle(){
   $('echelle').innerHTML = `${String(v).replace('.', ',')} M<i style="width:${Math.round(v * 1852 / mPx)}px"></i>`;
 }
 map.on('zoomend moveend resize', majEchelle); majEchelle();
-// Graduations : latitudes sur le bord gauche, longitudes en bas (au-dessus du bandeau), pas « rond » selon le zoom
+// Graduations : latitudes sur le bord gauche, longitudes en bas (au-dessus du bandeau), pas « rond » selon le zoom,
+// en degrés, minutes et secondes ; mises à jour pendant le déplacement
 function majGraticule(){
   const T = map.getSize(), el = $('graticule'), b = map.getBounds(), bot = document.querySelector('.bot').getBoundingClientRect().top - map.getContainer().getBoundingClientRect().top;
-  const minPx = Math.abs(map.latLngToContainerPoint([b.getCenter().lat + 1/60, b.getCenter().lng]).y - map.latLngToContainerPoint(b.getCenter()).y);   // px par minute de latitude
-  const pas = [0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].find(m => m * minPx >= 90) || 600;   // en minutes d'arc
-  const fmt = (v, p, n, dd) => { const a = Math.abs(v), d = Math.floor(a + 1e-9), m = (a - d) * 60;
-    return `${String(d).padStart(dd, '0')}°${pas < 1 ? m.toFixed(2).replace('.', ',') : String(Math.round(m)).padStart(2, '0')}' ${v >= 0 ? p : n}`; };
+  const sPx = Math.abs(map.latLngToContainerPoint([b.getCenter().lat + 1/3600, b.getCenter().lng]).y - map.latLngToContainerPoint(b.getCenter()).y);   // px par seconde d'arc
+  const pas = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 18000].find(x => x * sPx >= 90) || 36000;   // en secondes d'arc
+  const fmt = (v, p, n, dd) => { let t = Math.round(Math.abs(v) * 3600); const d = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sc = t % 60;
+    return `${String(d).padStart(dd, '0')}°${String(m).padStart(2, '0')}'${String(sc).padStart(2, '0')}" ${v >= 0 ? p : n}`; };
   let h = '';
-  for (let m = Math.ceil(b.getSouth() * 60 / pas) * pas; m <= b.getNorth() * 60; m += pas) {
-    const y = map.latLngToContainerPoint([m / 60, b.getWest()]).y; if (y < 4 || y > bot - 8) continue;
-    h += `<i style="left:0;top:${y}px;width:8px;height:1.5px"></i><span style="left:10px;top:${y - 6}px">${fmt(m / 60, 'N', 'S', 2)}</span>`;
+  for (let k = Math.ceil(b.getSouth() * 3600 / pas) * pas; k <= b.getNorth() * 3600; k += pas) {
+    const y = map.latLngToContainerPoint([k / 3600, b.getWest()]).y; if (y < 4 || y > bot - 8) continue;
+    h += `<i style="left:0;top:${y.toFixed(1)}px;width:8px;height:1.5px"></i><span style="left:10px;top:${(y - 6).toFixed(1)}px">${fmt(k / 3600, 'N', 'S', 2)}</span>`;
   }
   const yb = Math.min(T.y, bot) - 2;
-  for (let m = Math.ceil(b.getWest() * 60 / pas) * pas; m <= b.getEast() * 60; m += pas) {
-    const x = map.latLngToContainerPoint([b.getSouth(), m / 60]).x; if (x < 70 || x > T.x - 40) continue;
-    h += `<i style="left:${x}px;top:${yb - 8}px;width:1.5px;height:8px"></i><span style="left:${x + 3}px;top:${yb - 20}px">${fmt(m / 60, 'E', 'W', 3)}</span>`;
+  for (let k = Math.ceil(b.getWest() * 3600 / pas) * pas; k <= b.getEast() * 3600; k += pas) {
+    const x = map.latLngToContainerPoint([b.getSouth(), k / 3600]).x; if (x < 70 || x > T.x - 120) continue;
+    h += `<i style="left:${x.toFixed(1)}px;top:${yb - 8}px;width:1.5px;height:8px"></i><span style="left:${(x + 3).toFixed(1)}px;top:${yb - 20}px">${fmt(k / 3600, 'E', 'W', 3)}</span>`;
   }
   el.innerHTML = h;
 }
+let rafGrat = null;
+map.on('move zoom', () => { if (!rafGrat) rafGrat = requestAnimationFrame(() => { rafGrat = null; majGraticule(); }); });
 map.on('zoomend moveend resize', majGraticule); setTimeout(majGraticule, 500); addEventListener('resize', majGraticule);
+map.on('zoomstart', () => { $('graticule').style.opacity = 0; }); map.on('zoomend', () => { $('graticule').style.opacity = 1; });
 
 map.on('dragstart', () => { if (suivi) { suivi = false; majBoutonGps(); } });
 map.on('zoomend', dessinerMoi);
