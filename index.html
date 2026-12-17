@@ -274,7 +274,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = 83;   // numéro de version affiché dans la légende (?), identique à sw.js
+const APP_V = 84;   // numéro de version affiché dans la légende (?), identique à sw.js
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
@@ -298,7 +298,7 @@ map.on('popupopen', e => requestAnimationFrame(() => recalerBulle(e.popup)));
 map.on('zoomend moveend', () => { if (map._popup) recalerBulle(map._popup); });
 map.on('moveend', () => { const c = map.getCenter(); history.replaceState(null, '', `#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`); });
 const calqueNoms = L.layerGroup().addTo(map), calqueMouil = L.layerGroup().addTo(map);
-const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Noms marins Shom':topo, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
 // Le menu des calques sort de la carte pour passer au-dessus des barres
 { const box = document.createElement('div'); box.className = 'calques'; document.body.appendChild(box); box.appendChild(ctlCalques.getContainer()); }
 const calque = L.layerGroup().addTo(map);
@@ -1210,6 +1210,71 @@ map.on('zoomstart', () => { $('graticule').style.visibility = 'hidden'; }); map.
 map.on('dragstart', () => { if (suivi) { suivi = false; majBoutonGps(); } });
 map.on('zoomend', dessinerMoi);
 
+// ---------- Balisage : fiche de chaque marque (OpenStreetMap / OpenSeaMap), photo et résumé Wikipédia si disponibles ----------
+let BAL = null, balEnCours = null;
+function chargerBalises(){ if (BAL || balEnCours || map.getZoom() < 12) return; balEnCours = fetch('data/balises.json', {cache:'no-cache'}).then(r => r.json()).then(j => { BAL = j.b; }).catch(() => { balEnCours = null; }); }
+map.on('zoomend moveend', chargerBalises); setTimeout(chargerBalises, 1500);
+function balisePres(cp){
+  if (!BAL || map.getZoom() < 12) return null;
+  const ll = map.containerPointToLatLng(cp), r = 26 * map.distance(ll, map.containerPointToLatLng([cp.x + 1, cp.y]));   // 26 px en mètres
+  let best = null, dm = r;
+  for (const m of BAL) { if (Math.abs(m.a - ll.lat) > 0.01 || Math.abs(m.o - ll.lng) > 0.015) continue; const d = map.distance(ll, [m.a, m.o]); if (d < dm) { dm = d; best = m; } }
+  return best;
+}
+const CAT_LAT = {port:'bâbord', starboard:'tribord', preferred_channel_port:'chenal préféré à bâbord', preferred_channel_starboard:'chenal préféré à tribord'};
+const CAT_CARD = {north:'Nord', south:'Sud', east:'Est', west:'Ouest'};
+const COULFR = {red:'rouge', green:'verte', yellow:'jaune', black:'noire', white:'blanche', orange:'orange'};
+function decrireBalise(m){
+  const ty = m.t, sorte = ty.startsWith('buoy') ? 'Bouée' : ty.startsWith('beacon') ? 'Balise' : '', cou = (m.co || '').split(';').map(c => COULFR[c] || c).join(' et ');
+  let titre = '', texte = '';
+  if (ty.endsWith('_lateral')) { const c = CAT_LAT[m.c] || '';
+    titre = `${sorte} latérale ${c}`; texte = m.c === 'port' ? 'En entrant au port (sens du balisage), laisse-la à bâbord (à gauche). Rouge, cylindre ou espar.' : m.c === 'starboard' ? 'En entrant au port (sens du balisage), laisse-la à tribord (à droite). Verte, cône ou espar.' : 'Bifurcation : le chenal principal est indiqué par la couleur dominante.'; }
+  else if (ty.endsWith('_cardinal')) { const c = CAT_CARD[m.c] || '';
+    titre = `${sorte} cardinale ${c}`; texte = c ? `Les eaux saines sont au ${c.toLowerCase()} de la marque : passe au ${c.toLowerCase()} de celle-ci. Le danger est de l'autre côté.` : ''; }
+  else if (ty.endsWith('_isolated_danger')) { titre = `${sorte} de danger isolé`; texte = 'Danger de faible étendue juste sous la marque, eaux navigables tout autour : passe au large. Noire et rouge, deux boules noires.'; }
+  else if (ty.endsWith('_safe_water')) { titre = `${sorte} d'eaux saines`; texte = 'Eaux navigables tout autour : atterrissage, axe ou milieu de chenal. Rayures verticales rouges et blanches.'; }
+  else if (ty.endsWith('_special_purpose')) { titre = `${sorte} de marque spéciale`; texte = 'Zone ou ouvrage particulier (baignade, câble, mouillage, zone militaire, émissaire…) : regarde la carte. Jaune, croix en X.'; }
+  else if (ty === 'light_major') { titre = 'Phare'; texte = 'Feu principal, visible de loin, utilisé pour l\'atterrissage et la navigation côtière.'; }
+  else if (ty === 'light_minor') { titre = 'Feu'; texte = 'Feu secondaire : entrée de port, jetée, alignement ou secteur.'; }
+  else if (ty === 'light_vessel' || ty === 'light_float') { titre = 'Bateau-feu / feu flottant'; }
+  else if (ty === 'daymark') { titre = 'Marque de jour'; texte = 'Repère visible de jour (amer peint, voyant), sans feu.'; }
+  else if (ty === 'landmark') { titre = 'Amer avec feu'; }
+  else if (ty === 'wreck') { titre = 'Épave'; texte = 'Épave signalée : vérifie sa profondeur sur la carte officielle.'; }
+  else if (ty === 'rock') { titre = 'Roche'; texte = 'Roche signalée : vérifie si elle couvre ou découvre sur la carte officielle.'; }
+  else if (ty === 'mooring') { titre = 'Coffre / corps-mort'; }
+  else titre = ty;
+  return {titre, texte, cou};
+}
+async function ficheBalise(m){
+  const d = decrireBalise(m), ll = [m.a, m.o];
+  const lignes = [m.n ? `<b class="titre">${m.n}</b>${d.titre}` : `<b class="titre">${d.titre}</b>`];
+  if (d.cou) lignes.push(`Couleur : ${d.cou}${m.v ? ` · voyant : ${m.v.replace(/_/g, ' ')}` : ''}`);
+  if (m.l) lignes.push(`Feu : <b>${m.l}</b>`);
+  if (m.b) lignes.push(`Signal de brume : ${m.b}`);
+  if (d.texte) lignes.push(`<small style="margin-top:6px">${d.texte}</small>`);
+  lignes.push('<div class="balphoto"></div><small>Données © OpenStreetMap / OpenSeaMap. Vérifie toujours sur la carte officielle.</small>');
+  const pop = L.popup({className:'pop', closeButton:true, maxWidth:300, offset:[0,-6]}).setLatLng(ll).setContent(`<div class="fondpop">${lignes.join('<br>')}</div>`).openOn(map);
+  // photo et résumé : fichier Commons, sinon Wikidata (image) et Wikipédia (résumé)
+  try {
+    let img = null, resume = null, titreWp = m.p && m.p.startsWith('fr:') ? m.p.slice(3) : null;
+    if (m.i && /^File:/i.test(m.i)) img = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(m.i.slice(5))}?width=320`;
+    else if (m.im && /^https:/.test(m.im) && /wikimedia|wikipedia/.test(m.im)) img = m.im;
+    if (m.w && (!img || !titreWp)) {
+      const j = await (await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${m.w}&props=claims|sitelinks&format=json&origin=*`)).json(), en = j.entities[m.w];
+      const p18 = en && en.claims && en.claims.P18 && en.claims.P18[0].mainsnak.datavalue.value;
+      if (!img && p18) img = `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(p18)}?width=320`;
+      if (!titreWp && en && en.sitelinks && en.sitelinks.frwiki) titreWp = en.sitelinks.frwiki.title;
+    }
+    if (titreWp) { const r = await fetch(`https://fr.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(titreWp)}`); if (r.ok) { const j = await r.json(); resume = j.extract; if (!img && j.thumbnail) img = j.thumbnail.source; } }
+    if (!map.hasLayer(pop) || (!img && !resume)) return;
+    const el = pop.getElement() && pop.getElement().querySelector('.balphoto'); if (!el) return;
+    el.innerHTML = (img ? `<img src="${img}" alt="" style="width:100%;max-height:180px;object-fit:cover;border-radius:10px;margin-top:8px" onerror="this.remove()">` : '') +
+      (resume ? `<small style="margin-top:6px;color:#cbd5e1">${resume.length > 320 ? resume.slice(0, 320).replace(/\s\S*$/, '') + '…' : resume}${titreWp ? ` <a href="https://fr.wikipedia.org/wiki/${encodeURIComponent(titreWp)}" target="_blank" rel="noopener">Wikipédia</a>` : ''}</small>` : '') +
+      (img ? '<small>Photo : Wikimedia Commons</small>' : '');
+    recalerBulle(pop);
+  } catch(e){}
+}
+
 // ---------- Mesure : distance (milles) et cap vrai entre des points posés sur la carte ----------
 let outilMesure = null;
 const calqueMesure = L.layerGroup().addTo(map);
@@ -1275,8 +1340,8 @@ function majQuart(){
 }
 function basculerQuart(on){
   $('quart').hidden = !on; clearInterval(tQuart);
-  if (on) { majQuart(); tQuart = setInterval(majQuart, 5000); garderEcran(); try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch(e){} }
-  else { try { verrouEcran && verrouEcran.release(); } catch(e){} verrouEcran = null; try { document.fullscreenElement && document.exitFullscreen(); } catch(e){} }
+  if (on) { majQuart(); tQuart = setInterval(majQuart, 5000); garderEcran(); }
+  else { try { verrouEcran && verrouEcran.release(); } catch(e){} verrouEcran = null; }
 }
 try { if (localStorage.getItem('quartRouge') !== '0') $('quart').classList.add('rouge'); } catch(e) { $('quart').classList.add('rouge'); }
 $('btnQuart').onclick = () => basculerQuart(true);
@@ -1313,6 +1378,8 @@ map.on('click', async e => {
   const cp = e.containerPoint, fl = flechesCour.reduce((a, b) => { const d = Math.hypot(b.x - cp.x, b.y - cp.y); return d < 24 && (!a || d < a.d) ? {...b, d} : a; }, null);
   if (fl) { L.popup({className:'pop', closeButton:false, offset:[0,-6]}).setLatLng(map.containerPointToLatLng([fl.x, fl.y]))
       .setContent(`<div class="det"><div>${ICO.cour(fl.dir, couleur(fl.sp, SEUILS.cour))}<b>${f(fl.sp,1)} nd</b> vers ${card(fl.dir)} (${Math.round(fl.dir)}°)</div><small>${fl.src} · ${new Date(temps[idx]).getHours()}h</small></div>`).openOn(map); return; }
+  // toucher une bouée, une balise, un phare : sa fiche
+  const bal = balisePres(cp); if (bal) { ficheBalise(bal); return; }
   await chargerSondes();
   const html = contenuFond(e.latlng);
   const n = ++nClic; repere.setLatLng(e.latlng).addTo(map);

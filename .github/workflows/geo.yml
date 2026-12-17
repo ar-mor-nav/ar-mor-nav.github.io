@@ -7,6 +7,7 @@ on:
   push:
     paths:
       - scripts/geo.py
+      - scripts/balises.py
       - .github/workflows/geo.yml
 
 permissions:
@@ -19,12 +20,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq gdal-bin >/dev/null
+      - run: python3 scripts/balises.py
       - run: python3 scripts/geo.py
       - name: Enregistrer
         run: |
           git config user.name "geo-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add data/geo.json
+          git add data/geo.json data/balises.json
           git diff --cached --quiet && exit 0
           git commit -m "Noms et mouillages $(date -u +%Y-%m-%d)"
           for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 10; done
