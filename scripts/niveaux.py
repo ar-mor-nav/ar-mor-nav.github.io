@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 PARIS = ZoneInfo("Europe/Paris")
-ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/poreloff/Ar-Mor)"}
+ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/ar-mor-nav/ar-mor-nav.github.io)"}
 # identifiant, nom, latitude, longitude du point de calcul (en mer, près du port), marégraphe Shom le plus proche
 SPOTS = [
     ("saint-malo", "Saint-Malo", 48.650, -2.040, 410),

@@ -39,7 +39,7 @@ BUDGET_S = 45 * 60  # au-delà, on enregistre ce qu'on a
 HORIZON_H = 48
 
 
-ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/poreloff/Ar-Mor)"}
+ENTETES = {"User-Agent": "meteo-nav-perso/1.0 (github.com/ar-mor-nav/ar-mor-nav.github.io)"}
 
 
 def get(url, essais=5):

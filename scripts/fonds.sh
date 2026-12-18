@@ -4,7 +4,7 @@
 #  - MNT côtiers Shom à 20 m (Morbihan, golfe normand-breton) par-dessus, zooms 8 à 15
 # Résultat : tiles/fonds/{z}/{x}/{y}.png ; grilles de sondes : data/sondes-*.bin + data/sondes.json
 set -euo pipefail
-UA="ar-mor-perso/1.0 (github.com/poreloff/Ar-Mor)"
+UA="ar-mor-perso/1.0 (github.com/ar-mor-nav/ar-mor-nav.github.io)"
 BASE="https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup"
 T=$(mktemp -d); mkdir -p "$T/tuiles"
 BBOX="-5.30 49.05 -1.30 46.95"        # ouest nord est sud

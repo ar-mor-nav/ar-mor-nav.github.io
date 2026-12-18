@@ -4,7 +4,7 @@
 import json, os, subprocess, sys, tempfile, time, urllib.parse, urllib.request, zipfile, glob
 
 BB = "47.15,-5.25,48.95,-1.30"          # toute la Bretagne, de la Vilaine à la baie du Mont-Saint-Michel
-UA = {"User-Agent": "ar-mor-perso/1.0 (github.com/poreloff/Ar-Mor)"}
+UA = {"User-Agent": "ar-mor-perso/1.0 (github.com/ar-mor-nav/ar-mor-nav.github.io)"}
 SERVEURS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
             "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
 
