@@ -277,7 +277,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = 85;   // numéro de version affiché dans la légende (?), identique à sw.js
+const APP_V = '0.9.1';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
@@ -644,7 +644,7 @@ function dessiner(){
   if (actifs.has('temp')) lignes.push(`<div><span class="tag">${ICO.temp(blanc)}Air</span>température à 2 m en °C</div>`);
   lignes.push(`<div class="pal"><span><i style="background:var(--calm)"></i>faible</span><span><i style="background:var(--ok)"></i>ok</span><span><i style="background:var(--warn)"></i>attention</span><span><i style="background:var(--bad)"></i>fort</span></div>`);
   if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#fca5a5">${marcErreur}</div>`);
-  lignes.push(`<div style="opacity:.6;font-size:11px">Ar Mor · version ${APP_V}</div>`);
+  lignes.push(`<div style="opacity:.6;font-size:11px">Ar Mor v${APP_V}</div>`);
   $('leg').innerHTML = lignes.join('') || 'Aucune couche active';
   if (typeof dessinerMolette === 'function') dessinerMolette();
 }
@@ -824,12 +824,12 @@ function dessinerMolette(){
 let tMolCour = 0;
 function voirInstant(T, fin){
   T = Math.max(iNow, Math.min(temps.length - 1, T));
-  if (fin) T = Math.round(T);
-  idx = Math.min(temps.length - 1, Math.floor(T)); tFrac = T - idx;
-  if (fin || tFrac < 0.001) tFrac = 0;
+  if (fin) T = Math.max(iNow, Math.min(temps.length - 1, Math.round(T * 6) / 6));   // calage sur le trait de 10 min le plus proche
+  idx = Math.min(temps.length - 1, Math.floor(T + 1e-6)); tFrac = Math.max(0, T - idx);
+  if (tFrac < 0.001) tFrac = 0;
   majVentDoux(); majBaro(); dessinerMaree(temps[idx]); dessinerMolette();
   const now = performance.now(); if (now - tMolCour > 90) { tMolCour = now; dessinerCourants(); dessinerPluie(); majFond(); }
-  if (fin) { tempsSeul = true; dessiner(); tempsSeul = false; dessinerMolette(); }
+  if (fin) { tempsSeul = true; dessiner(); tempsSeul = false; dessinerCourants(); dessinerPluie(); majFond(); dessinerMolette(); }
 }
 { const el = $('molette'); let x0 = null, T0 = 0, vit = 0, tPrec = 0, xPrec = 0, bouge = false, inertie = null;
   const hParPx = () => MOL_H / ((el.clientWidth / 2) * Math.PI / 2);
