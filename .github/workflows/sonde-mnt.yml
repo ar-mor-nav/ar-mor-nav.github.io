@@ -6,9 +6,5 @@ jobs:
     steps:
       - run: |
           curl -sS -A ar-mor "https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup?request=GetCapabilities" -o cap.txt
-          python3 - <<'PY'
-          import json,re
-          t=open('cap.txt').read()
-          for g in sorted(set(re.findall(r'MNT[A-Z0-9_]*PACK_DL',t))): print(g)
-          PY
-          for G in $(grep -oE 'MNT[A-Z0-9_]*(PERTUIS|GIRONDE|CHARENT|OLERON|RE_|LOIRE|VENDEE|BOURGNEUF)[A-Z0-9_]*PACK_DL' cap.txt | sort -u); do echo "== $G"; curl -sS -A ar-mor "https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup/$G" | head -c 600; echo; done
+          grep -oE 'MNT[A-Za-z0-9_]*PACK_DL' cap.txt | sort -u
+          for G in $(grep -oE 'MNT[A-Za-z0-9_]*PACK_DL' cap.txt | sort -u | grep -iE 'PERTUIS|GIRONDE|CHARENT|OLERON|LOIRE|VENDEE|BOURGNEUF|RE_|ATL'); do echo "== $G"; curl -sS -A ar-mor "https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup/$G" | python3 -c "import json,sys;d=json.load(sys.stdin);[print('   ',p['prepackageName']) for p in d.get('prepackageResources',[])]"; done
