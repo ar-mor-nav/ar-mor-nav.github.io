@@ -149,7 +149,7 @@ def ports_shom():
 
 
 NOMS = {"herbaudiere": "L'Herbaudière (Noirmoutier)", "les-sables-d-olonne": "Les Sables-d'Olonne",
-        "la-rochelle-pallice": "La Rochelle-La Pallice", "saint-nazaire": "Saint-Nazaire"}
+        "la-rochelle-pallice": "La Rochelle-La Pallice", "saint-nazaire": "Saint-Nazaire", "ile-d-aix": "Île d'Aix"}
 
 
 def simple(t):
