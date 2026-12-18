@@ -134,7 +134,7 @@ def prolonger(id_, d):
 
 # ---------- Ports secondaires : liste officielle des ports de marée du Shom (Saint-Malo -> La Rochelle) ----------
 def dans_zone(la, lo):
-    return 45.95 <= la <= 48.95 and -5.2 <= lo <= -1.0 and not (la > 48.5 and lo > -1.8)   # sans la Normandie
+    return 45.5 <= la <= 48.95 and -5.2 <= lo <= -0.9 and not (la > 48.5 and lo > -1.8)   # sans la Normandie
 
 
 def ports_shom():
@@ -166,7 +166,7 @@ def maregraphes_sud():
         for x in L:
             x = x.get("properties", x)
             la, lo = float(x["latitude"]), float(x["longitude"])
-            if x.get("reseau") == "RONIM" and x.get("state") == "OK" and 45.95 <= la <= 47.45 and -3.0 <= lo <= -1.0:
+            if x.get("reseau") == "RONIM" and x.get("state") == "OK" and 45.5 <= la <= 47.45 and -3.0 <= lo <= -0.9:
                 id_ = x["name"].lower().replace("_", "-")
                 out.append((id_, NOMS.get(id_, x["name"].replace("_", " ").title()), la, lo, int(x["shom_id"])))
     except Exception as e:

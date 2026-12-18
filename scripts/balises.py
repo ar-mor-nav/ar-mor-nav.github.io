@@ -5,7 +5,7 @@ import json, os, sys
 sys.path.insert(0, os.path.dirname(__file__))
 from geo import overpass
 
-BB = "46.0,-5.3,48.95,-1.0"   # de La Rochelle à Saint-Malo
+BB = "45.5,-5.3,48.95,-0.9"   # de Royan à Saint-Malo
 TYPES = "buoy_lateral|buoy_cardinal|buoy_isolated_danger|buoy_safe_water|buoy_special_purpose|beacon_lateral|beacon_cardinal|beacon_isolated_danger|beacon_safe_water|beacon_special_purpose|light_major|light_minor|light_vessel|light_float|daymark|landmark|wreck|rock|mooring"
 COUL = {"red": "R", "green": "G", "white": "W", "yellow": "Y", "blue": "Bu", "orange": "Or", "violet": "Vi"}
 

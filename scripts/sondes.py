@@ -14,7 +14,8 @@ z[~np.isfinite(z) | (np.abs(z) > 1e5)] = np.nan
 if nd is not None: z[np.isclose(z, nd)] = np.nan
 if np.nanmedian(z) > 0: z = -z              # profondeurs positives -> altitude
 gt = ds.GetGeoTransform()
-K = 2 if abs(gt[1]) < 0.0005 else 3   # 20 m -> cases de 40 m (garde les chenaux étroits), 100 m -> 300 m
+K = 3 if abs(gt[1]) >= 0.0005 else max(2, round(0.0005 / abs(gt[1]) * 0.75) // 1)   # cases de ~40 m pour les MNT fins (5 à 20 m), ~300 m pour la façade (100 m)
+K = int(K)
 H, W = (z.shape[0] // K) * K, (z.shape[1] // K) * K
 with np.errstate(all="ignore"):
     haut = np.nanmax(z[:H, :W].reshape(H // K, K, W // K, K), axis=(1, 3))

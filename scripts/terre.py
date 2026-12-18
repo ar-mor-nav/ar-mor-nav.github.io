@@ -3,7 +3,7 @@ Usage : terre.py sortie.geojson"""
 import json, sys, urllib.request, urllib.error
 U = ("https://services.data.shom.fr/INSPIRE/wfs?service=WFS&version=1.1.0&request=GetFeature"
      "&typeName=LIMTM_2154_WFS:limite_terre_mer_france_metropolitaine_polygones&outputFormat=json"
-     "&bbox=60000,6640000,400000,6930000&maxFeatures={}&sortBy=gid&startIndex={}")
+     "&bbox=60000,6470000,440000,6930000&maxFeatures={}&sortBy=gid&startIndex={}")
 def lot(n, i):
     try: return json.load(urllib.request.urlopen(urllib.request.Request(U.format(n, i), headers={"User-Agent": "ar-mor-perso/1.0"}), timeout=600))
     except urllib.error.HTTPError as e: print("  erreur WFS :", e.code, e.read()[:400]); raise

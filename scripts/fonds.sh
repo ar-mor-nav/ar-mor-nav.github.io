@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Tuiles « fonds marins » façon carte marine pour toute la Bretagne (référence : plus basses mers astronomiques).
+# Tuiles « fonds marins » façon carte marine, de Royan à Saint-Malo (référence : plus basses mers astronomiques).
 #  - MNT Shom de façade Atlantique (≈100 m) partout, zooms 8 à 14
-#  - MNT côtiers Shom à 20 m (Morbihan, golfe normand-breton) par-dessus, zooms 8 à 15
+#  - MNT côtiers Shom par-dessus : 20 m (golfe normand-breton, Morbihan, pertuis charentais, estuaire de la Gironde), 5 m (île de Ré)
 # Résultat : tiles/fonds/{z}/{x}/{y}.png ; grilles de sondes : data/sondes-*.bin + data/sondes.json
 set -euo pipefail
 UA="ar-mor-perso/1.0 (github.com/ar-mor-nav/ar-mor-nav.github.io)"
 BASE="https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup"
 T=$(mktemp -d); mkdir -p "$T/tuiles"
-BBOX="-5.30 49.05 -1.30 46.95"        # ouest nord est sud
+BBOX="-5.30 49.05 -0.90 45.50"        # ouest nord est sud
 trouver() { for f in $(find "$1" -type f \( -iname '*.tif' -o -iname '*.asc' -o -iname '*.grd' -o -iname '*.bag' -o -iname '*.nc' -o -iname 'hdr.adf' -o -iname '*.glz' \) | sort); do
   if gdalinfo "$f" > /dev/null 2>&1; then echo "$f"; return; fi; done; }
 fabriquer() {  # nom url resolution_lissee sigma zmax recadrer(oui/non)
@@ -17,7 +17,9 @@ fabriquer() {  # nom url resolution_lissee sigma zmax recadrer(oui/non)
   if [ "$recadrer" = oui ]; then
     gdal_translate -q -projwin $BBOX -a_srs EPSG:4326 -co TILED=YES -co COMPRESS=DEFLATE -co BIGTIFF=YES "$r" "$d/coupe.tif"
   else
-    gdal_translate -q -a_srs EPSG:4326 -co TILED=YES -co COMPRESS=DEFLATE "$r" "$d/coupe.tif"
+    if gdalsrsinfo -o wkt "$r" 2>/dev/null | grep -q "PROJCRS\|PROJCS"; then   # MNT en Lambert-93 : reprojeté
+      gdalwarp -q -t_srs EPSG:4326 -r bilinear -co TILED=YES -co COMPRESS=DEFLATE "$r" "$d/coupe.tif"
+    else gdal_translate -q -a_srs EPSG:4326 -co TILED=YES -co COMPRESS=DEFLATE "$r" "$d/coupe.tif"; fi
   fi
   rm -rf "$d/x"
   # sondes : sur une copie sans la terre (le lissage garde le MNT complet, sinon le trait de côte suivrait les mailles de 20 m en escalier)
@@ -38,11 +40,17 @@ python3 scripts/terre.py "$T/terre.geojson" && ogr2ogr -f GPKG "$TERRE" "$T/terr
   && ogrinfo -so "$TERRE" terre | grep -E "Feature Count|Extent" || { echo "limite terre-mer indisponible"; rm -f "$TERRE"; }
 rm -f "$T/terre.geojson"
 rm -f data/sondes-*.bin data/sondes.bin; echo '[]' > data/sondes.json
-fabriquer facade "$BASE/MNT_ATL100m_HOMONIM_PBMA_4326_PACK_DL/prepackage/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA/file/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA.7z" 0.0001 2.5 14 oui
+fabriquer facade "$BASE/MNT_ATL100m_HOMONIM_PBMA_4326_PACK_DL/prepackage/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA/file/MNT_FACADE_ATLANTIQUE_HOMONIM_PBMA.7z" 0.00013 2.5 14 oui
 fabriquer gnb "$BASE/MNT_COTIER_GNB_PAPI_SM_20m_PACK_DL/prepackage/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA/file/MNT_COTIER_GOLFE_NORMAND_BRETON_PAPI_PBMA.7z" 0.000025 0.9 16
+paquet() {  # URL du prépaquet « PBMA » (zéro = plus basses mers) d'un groupe Shom
+  local n; n=$(curl -fsSL -A "$UA" "$BASE/$1" | python3 -c "import json,sys;print([p['prepackageName'] for p in json.load(sys.stdin)['prepackageResources'] if 'PBMA' in p['prepackageName']][0])")
+  echo "$BASE/$1/prepackage/$n/file/$n.7z"; }
 fabriquer morbihan "$BASE/MNT_COTIER_MORBIHAN_TANDEM_20m_PBMA_4326_PACK_DL/prepackage/MNT_COTIER_MORBIHAN_TANDEM_PBMA/file/MNT_COTIER_MORBIHAN_TANDEM_PBMA.7z" 0.000025 0.9 16
+fabriquer pertuis "$(paquet MNT_COTIER_PERTUIS_HOMONIM_20m_PBMA_4326_PACK_DL)" 0.000025 0.9 16 || echo "pertuis indisponible"
+fabriquer gironde "$(paquet MNT_COTIER_GIRONDE_AVAL_20m_PACK_DL)" 0.000025 0.9 16 || echo "gironde indisponible"
+fabriquer re "$(paquet MNT_COTIER_ILE_DE_RE_5m_PBMA_PACK_DL)" 0.000025 1.5 16 || echo "ile de re indisponible"
 # tiles/fonds : zooms 8-14 partout ; tiles/fonds20 : zooms 15-16 des zones précises (20 m) seulement
-mkdir -p "$T/tout"; python3 scripts/fusion_tuiles.py "$T/tout" "$T/tuiles/facade" "$T/tuiles/gnb" "$T/tuiles/morbihan"
+mkdir -p "$T/tout"; python3 scripts/fusion_tuiles.py "$T/tout" $(for z in facade gnb morbihan pertuis gironde re; do [ -d "$T/tuiles/$z" ] && echo "$T/tuiles/$z"; done)
 rm -rf tiles/fonds tiles/fonds20; mkdir -p tiles/fonds tiles/fonds20
 for z in $(ls "$T/tout"); do if [ "$z" -le 14 ]; then mv "$T/tout/$z" tiles/fonds/; else mv "$T/tout/$z" tiles/fonds20/; fi; done
 du -sh tiles/fonds tiles/fonds20; find tiles -name '*.png' | wc -l; ls -la data/sondes*
