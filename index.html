@@ -39,7 +39,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .molette{align-self:center;width:min(380px,92vw);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 20px #0005;padding:4px 8px 6px;touch-action:none;user-select:none;cursor:grab}
 .molette[hidden]{display:none}.molhaut{display:flex;align-items:center;justify-content:center;gap:8px;color:#fff;font:700 14px Inter,system-ui;font-variant-numeric:tabular-nums}
 .molhaut button{border:1px solid var(--line);background:none;color:#fff;border-radius:50%;width:26px;height:26px;font:700 12px Inter,system-ui;cursor:pointer;position:absolute;right:10px;top:4px}
-.molette{position:relative}#molCv{display:block;width:100%;height:30px}.bot.replie .timebox,.bot.replie .leg{display:none!important}
+.molette{position:relative}.molnow{position:absolute;left:0;top:-52px;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 20px #0005;color:#e2e8f0;display:grid;place-items:center;cursor:pointer}.molnow svg{width:32px;height:32px;overflow:visible}#molCv{display:block;width:100%;height:30px}.bot.replie .timebox,.bot.replie .leg{display:none!important}
 .jours{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none}.jours::-webkit-scrollbar{display:none}
 .jours button{flex:1 0 auto;min-height:30px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.05);color:#cbd5e1;font:700 12px Inter,system-ui;padding:0 10px;cursor:pointer;text-transform:capitalize}
 .jours button.on{background:rgba(56,189,248,.22);border-color:var(--acc);color:#fff}
@@ -198,7 +198,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 
 <div class="bot">
   <div class="echelle" id="echelle"></div>
-  <div class="molette" id="molette" hidden><div class="molhaut"><span id="molLbl"></span><button id="btnDeplier" aria-label="Afficher le bandeau horaire">▴</button></div><canvas id="molCv"></canvas></div>
+  <div class="molette" id="molette" hidden><button class="molnow" id="molNow" aria-label="Revenir à maintenant" title="Revenir à maintenant"><svg viewBox="-12 -12 24 24"><circle cy="3.5" r="7" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M0-.5V3.5l2.8 1.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M0-4.6L-5-11.5H5Z" fill="#fbbf24" stroke="#0b1626" stroke-width=".8" stroke-linejoin="round"/></svg></button><div class="molhaut"><span id="molLbl"></span><button id="btnDeplier" aria-label="Afficher le bandeau horaire">▴</button></div><canvas id="molCv"></canvas></div>
   <div class="info gpsinfo" id="gpsInfo" hidden></div>
   <div class="info leg" id="leg" hidden></div>
   <div class="timebox">
@@ -277,7 +277,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.11.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.11.1';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
@@ -806,6 +806,7 @@ function replier(on){ document.querySelector('.bot').classList.toggle('replie', 
   if (typeof majGraticule === 'function') setTimeout(majGraticule, 50); }
 $('btnReplier').onclick = () => replier(true);
 $('btnDeplier').onclick = e => { e.stopPropagation(); replier(false); majFrise(true); };
+$('molNow').onclick = e => { e.stopPropagation(); idx = iNow; tFrac = 0; majFrise(true); dessiner(); dessinerMolette(); };
 // ---------- Molette (bandeau replié) : un cylindre vu de face qu'on fait tourner du doigt pour avancer dans le temps ----------
 const MOL_H = 6;                                   // heures visibles de chaque côté du centre (un quart de tour)
 const tCourant = () => idx + (tFrac || 0);
@@ -843,7 +844,7 @@ function voirInstant(T, fin){
 }
 { const el = $('molette'); let x0 = null, T0 = 0, vit = 0, tPrec = 0, xPrec = 0, bouge = false, inertie = null;
   const hParPx = () => MOL_H / ((el.clientWidth / 2) * Math.PI / 2);
-  el.addEventListener('pointerdown', e => { if (e.target.id === 'btnDeplier') return; cancelAnimationFrame(inertie); el.setPointerCapture(e.pointerId);
+  el.addEventListener('pointerdown', e => { if (e.target.closest('#btnDeplier, #molNow')) return; cancelAnimationFrame(inertie); el.setPointerCapture(e.pointerId);
     x0 = xPrec = e.clientX; T0 = tCourant(); tPrec = performance.now(); vit = 0; bouge = false; el.style.cursor = 'grabbing'; });
   el.addEventListener('pointermove', e => { if (x0 === null) return; if (Math.abs(e.clientX - x0) > 3) bouge = true;
     const t = performance.now(), dt = Math.max(1, t - tPrec); vit = 0.7 * vit + 0.3 * (-(e.clientX - xPrec) * hParPx() / dt); xPrec = e.clientX; tPrec = t;
