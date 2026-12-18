@@ -277,7 +277,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.9.1';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.10.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
@@ -555,6 +555,16 @@ $('jours').addEventListener('click', e => {
   idx = i; majFrise(true); dessiner();
 });
 
+// ---------- Échelles : Beaufort (vent), Douglas (mer et houle), intensité de pluie, force du courant ----------
+const BF = [[1,'calme'],[4,'très légère brise'],[7,'légère brise'],[11,'petite brise'],[17,'jolie brise'],[22,'bonne brise'],[28,'vent frais'],[34,'grand frais'],[41,'coup de vent'],[48,'fort coup de vent'],[56,'tempête'],[64,'violente tempête'],[1e9,'ouragan']];
+const beaufort = kn => { const i = BF.findIndex(([m]) => kn < m); return `force ${i} · ${BF[i][1]}`; };
+const MER = [[0.05,'calme'],[0.1,'ridée'],[0.5,'belle'],[1.25,'peu agitée'],[2.5,'agitée'],[4,'forte'],[6,'très forte'],[9,'grosse'],[14,'très grosse'],[1e9,'énorme']];
+const douglasMer = h => { const i = MER.findIndex(([m]) => h < m); return `mer ${MER[i][1]} (Douglas ${i})`; };
+const douglasHoule = (h, t) => `houle ${h < 2 ? 'faible' : h < 4 ? 'modérée' : 'forte'}, ${t < 8 ? 'courte' : t < 11 ? 'moyenne' : 'longue'}`;
+const pluieTxt = r => r < 0.1 ? '' : r < 2.5 ? 'pluie faible' : r < 7.6 ? 'pluie modérée' : r < 50 ? 'pluie forte' : 'pluie violente';
+const courantTxt = v => v < 0.5 ? 'courant faible' : v < 1.5 ? 'courant modéré' : v < 3 ? 'courant fort' : 'courant très fort';
+const ech = t => t ? `<small style="display:block;margin:-2px 0 4px 23px;opacity:.75">${t}</small>` : '';
+
 // ---------- Affichage ----------
 // Modèle météo utilisé à cette heure (vent, pluie, température)
 function etiquetteModele(i){
@@ -584,7 +594,7 @@ function dessiner(){
     if (actifs.has('vent') && w && w.wind_speed_10m[idx] != null) {
       const v = w.wind_speed_10m[idx], g = w.wind_gusts_10m[idx], dir = w.wind_direction_10m[idx];
       chips.push(`<span>${ICO.vent((dir+180)%360, couleur(v, SEUILS.vent))}<b>${f(v)}</b><sup>${f(g)}</sup></span>`);
-      det.push(`<div>${ICO.vent((dir+180)%360, couleur(v, SEUILS.vent))}<b>${f(v)} kn</b> rafales ${f(g)} kn · de ${card(dir)} (${Math.round(dir)}°)</div>`);
+      det.push(`<div>${ICO.vent((dir+180)%360, couleur(v, SEUILS.vent))}<b>${f(v)} kn</b> rafales ${f(g)} kn · de ${card(dir)} (${Math.round(dir)}°)</div>` + ech(`${beaufort(v)} · rafales force ${BF.findIndex(([m]) => g < m)}`));
       cle += `w${meteo[i].latitude},${meteo[i].longitude}`;
     }
     if (actifs.has('cour')) {
@@ -592,21 +602,21 @@ function dessiner(){
       if (c) marcOk = true;
       else if (merOk && m.ocean_current_velocity[idx] != null && !(marc && dansMarc(p))) { c = [m.ocean_current_velocity[idx]/1.852, m.ocean_current_direction[idx]]; src = 'modèle large'; }
       if (c) {
-        det.push(`<div>${ICO.cour(c[1], couleur(c[0], SEUILS.cour))}<b>${f(c[0],1)} nd</b> vers ${card(c[1])} · ${src}</div>`);
+        det.push(`<div>${ICO.cour(c[1], couleur(c[0], SEUILS.cour))}<b>${f(c[0],1)} nd</b> vers ${card(c[1])} · ${src}</div>` + ech(courantTxt(c[0])));
       }
     }
     if (actifs.has('mer') && merOk && m.wave_height[idx] != null) {
       const h = m.wave_height[idx];
       const dm = m.wave_direction[idx];
       chips.push(`<span>${ICO.mer(couleur(h, SEUILS.vague), dm == null ? null : (dm+180)%360)}<b>${f(h,1)}</b></span>`);
-      det.push(`<div>${ICO.mer(couleur(h, SEUILS.vague), dm == null ? null : (dm+180)%360)}<b>${f(h,1)} m</b> période ${f(m.wave_period[idx])} s · de ${card(dm)}</div>`);
-      if (m.swell_wave_height[idx] != null) det.push(`<div>${ICO.mer('#e2e8f0', (m.swell_wave_direction[idx]+180)%360)}<b>houle ${f(m.swell_wave_height[idx],1)} m</b> ${f(m.swell_wave_period[idx])} s · de ${card(m.swell_wave_direction[idx])}</div>`);
+      det.push(`<div>${ICO.mer(couleur(h, SEUILS.vague), dm == null ? null : (dm+180)%360)}<b>${f(h,1)} m</b> période ${f(m.wave_period[idx])} s · de ${card(dm)}</div>` + ech(douglasMer(h)));
+      if (m.swell_wave_height[idx] != null) det.push(`<div>${ICO.mer('#e2e8f0', (m.swell_wave_direction[idx]+180)%360)}<b>houle ${f(m.swell_wave_height[idx],1)} m</b> ${f(m.swell_wave_period[idx])} s · de ${card(m.swell_wave_direction[idx])}</div>` + ech(douglasHoule(m.swell_wave_height[idx], m.swell_wave_period[idx])));
       cle += `m${mer[i].latitude},${mer[i].longitude}`;
     }
     if (actifs.has('pluie') && w && w.precipitation && w.precipitation[idx] != null) {
       const r = w.precipitation[idx], col = COUL_P(r);
       if (r >= 0.1) chips.push(`<span>${ICO.pluie(col)}<b>${f(r, r < 10 ? 1 : 0)}</b></span>`);
-      det.push(`<div>${ICO.pluie(col)}<b>${r < 0.1 ? 'pas de pluie' : f(r,1) + ' mm/h'}</b>${r >= 0.1 ? ' · ' + (r < 1 ? 'faible' : r < 4 ? 'modérée' : 'forte') : ''}</div>`);
+      det.push(`<div>${ICO.pluie(col)}<b>${r < 0.1 ? 'pas de pluie' : f(r,1) + ' mm/h'}</b></div>` + ech(pluieTxt(r)));
       cle += `p${meteo[i].latitude},${meteo[i].longitude}`;
     }
     if (actifs.has('temp') && w && w.temperature_2m && w.temperature_2m[idx] != null) {
@@ -1425,13 +1435,20 @@ function contenuFond(ll){
 function majFond(){ if (popFond && map.hasLayer(popFond)) { popFond.setContent(`<div class="fondpop">${contenuFond(popFond.getLatLng())}</div>`); recalerBulle(popFond); } }
 // Si une bulle est ouverte, toucher la carte la ferme simplement (sans afficher une nouvelle profondeur)
 map.on('preclick', () => { bulleOuverte = !outilMesure && !!(map._popup && map.hasLayer(map._popup)); });
+// Vent contre courant (le courant va vers d'où vient le vent) : mer courte et hachée
+function ventContreCourant(fl){
+  if (!champ) return ''; const ll = map.containerPointToLatLng([fl.x, fl.y]), k = champ.temps.indexOf(temps[idx]); if (k < 0) return '';
+  const w = ventA(ll.lat, ll.lng, k + (tFrac || 0)); if (!w) return '';
+  const v = Math.hypot(w[0], w[1]), versVent = (Math.atan2(w[0], w[1]) * 180 / Math.PI + 360) % 360, ecart = Math.abs(((fl.dir - versVent) % 360 + 540) % 360 - 180);
+  return ecart > 120 && fl.sp >= 1 && v >= 12 ? `<small style="display:block;color:#fbbf24;margin-bottom:4px">Vent contre courant (${f(v)} kn) : mer courte et hachée</small>` : '';
+}
 map.on('click', async e => {
   if (outilMesure) { outilMesure.pts.push(e.latlng); dessinerMesure(); return; }
   if (bulleOuverte) { bulleOuverte = false; return; }
   // toucher une flèche de courant : sa vitesse et sa direction
   const cp = e.containerPoint, fl = flechesCour.reduce((a, b) => { const d = Math.hypot(b.x - cp.x, b.y - cp.y); return d < 24 && (!a || d < a.d) ? {...b, d} : a; }, null);
   if (fl) { L.popup({className:'pop', closeButton:false, offset:[0,-6]}).setLatLng(map.containerPointToLatLng([fl.x, fl.y]))
-      .setContent(`<div class="det"><div>${ICO.cour(fl.dir, couleur(fl.sp, SEUILS.cour))}<b>${f(fl.sp,1)} nd</b> vers ${card(fl.dir)} (${Math.round(fl.dir)}°)</div><small>${fl.src} · ${new Date(temps[idx]).getHours()}h</small></div>`).openOn(map); return; }
+      .setContent(`<div class="det"><div>${ICO.cour(fl.dir, couleur(fl.sp, SEUILS.cour))}<b>${f(fl.sp,1)} nd</b> vers ${card(fl.dir)} (${Math.round(fl.dir)}°)</div>${ech(courantTxt(fl.sp))}${ventContreCourant(fl)}<small>${fl.src} · ${new Date(temps[idx]).getHours()}h</small></div>`).openOn(map); return; }
   // toucher une bouée, une balise, un phare : sa fiche
   const bal = balisePres(cp); if (bal) { ficheBalise(bal); return; }
   await chargerSondes();
