@@ -36,7 +36,10 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 #etat{font-size:12px;color:#fca5a5}#etat:empty{display:none}
 .jours button{min-height:26px!important}
 .mini{align-self:center;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;border-radius:999px;padding:8px 16px;font:700 14px Inter,system-ui;box-shadow:0 6px 20px #0005;cursor:pointer}
-.mini[hidden]{display:none}.bot.replie .timebox,.bot.replie .leg{display:none!important}
+.molette{align-self:center;width:min(380px,92vw);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 20px #0005;padding:4px 8px 6px;touch-action:none;user-select:none;cursor:grab}
+.molette[hidden]{display:none}.molhaut{display:flex;align-items:center;justify-content:center;gap:8px;color:#fff;font:700 14px Inter,system-ui;font-variant-numeric:tabular-nums}
+.molhaut button{border:1px solid var(--line);background:none;color:#fff;border-radius:50%;width:26px;height:26px;font:700 12px Inter,system-ui;cursor:pointer;position:absolute;right:10px;top:4px}
+.molette{position:relative}#molCv{display:block;width:100%;height:30px}.bot.replie .timebox,.bot.replie .leg{display:none!important}
 .jours{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none}.jours::-webkit-scrollbar{display:none}
 .jours button{flex:1 0 auto;min-height:30px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.05);color:#cbd5e1;font:700 12px Inter,system-ui;padding:0 10px;cursor:pointer;text-transform:capitalize}
 .jours button.on{background:rgba(56,189,248,.22);border-color:var(--acc);color:#fff}
@@ -55,7 +58,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
   display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;padding:0 0 4px;transition:color .15s,font-size .15s}
 .frise button::before{content:'';width:2px;height:10px;border-radius:1px;background:#475569}
 .frise button.nuit{background:linear-gradient(transparent 55%,rgba(2,6,23,.5) 55%)}
-.frise button.mnt::before{background:#fbbf24;height:14px}
+.frise button.mnt::before,.frise button.mnt.on::before{background:#fbbf24;height:14px}.frise button.mnt.on::before{height:16px}
 .frise button.on{color:#fff;font-size:15px;font-weight:800}.frise button.on::before{background:var(--acc);height:16px}
 .maint{border:1px solid var(--line);background:none;color:#e2e8f0;border-radius:10px;padding:4px 9px;font:600 12px Inter,system-ui;cursor:pointer}
 .btn{border:0;border-radius:12px;background:var(--acc);color:#0b1626 !important;color:#fff;font:600 14px system-ui;padding:8px 12px;min-height:38px;cursor:pointer}
@@ -195,7 +198,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 
 <div class="bot">
   <div class="echelle" id="echelle"></div>
-  <button class="mini" id="btnDeplier" hidden aria-label="Afficher le bandeau horaire"></button>
+  <div class="molette" id="molette" hidden><div class="molhaut"><span id="molLbl"></span><button id="btnDeplier" aria-label="Afficher le bandeau horaire">▴</button></div><canvas id="molCv"></canvas></div>
   <div class="info gpsinfo" id="gpsInfo" hidden></div>
   <div class="info leg" id="leg" hidden></div>
   <div class="timebox">
@@ -274,7 +277,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = 84;   // numéro de version affiché dans la légende (?), identique à sw.js
+const APP_V = 85;   // numéro de version affiché dans la légende (?), identique à sw.js
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
@@ -643,6 +646,7 @@ function dessiner(){
   if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#fca5a5">${marcErreur}</div>`);
   lignes.push(`<div style="opacity:.6;font-size:11px">Ar Mor · version ${APP_V}</div>`);
   $('leg').innerHTML = lignes.join('') || 'Aucune couche active';
+  if (typeof dessinerMolette === 'function') dessinerMolette();
 }
 
 // ---------- Marée ----------
@@ -679,7 +683,7 @@ function dessinerCourbe(tCurseur){
     const l = pts.map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ');
     svg += `<polygon points="${X(pts[0][0])},${Y(0)} ${l} ${X(pts[pts.length-1][0])},${Y(0)}" fill="#38bdf8" fill-opacity=".35"/><polyline points="${l}" fill="none" stroke="#0284c7" stroke-width="2"/>`;
   }
-  const now = Date.now(); if (now > d0 && now < d1) svg += `<line x1="${X((now-d0)/3600e3)}" x2="${X((now-d0)/3600e3)}" y1="${Y(hmax)}" y2="${Y(0)}" stroke="#f87171" stroke-dasharray="3 3"/>`;
+  const now = Date.now(); if (now > d0 && now < d1) svg += `<line x1="${X((now-d0)/3600e3)}" x2="${X((now-d0)/3600e3)}" y1="${Y(hmax)}" y2="${Y(0)}" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="3 3"/>`;
   svg += `<g id="curseur"></g></svg>`;
   const hh = t => { const x = new Date(t); return `${x.getHours()}h${String(x.getMinutes()).padStart(2,'0')}`; };
   const ex = extremes(sp).filter(x => x.t >= d0 && x.t < d1).map(x => { const c = x.pm ? coefAutour(x.t) : null;
@@ -786,12 +790,62 @@ function majBulleHeure(){
 }
 $('btnNow').onclick = () => { idx = iNow; majFrise(true); dessiner(); };
 // Bandeau repliable : une pastille avec l'heure affichée permet de le rouvrir
-function replier(on){ document.querySelector('.bot').classList.toggle('replie', on); $('btnDeplier').hidden = !on;
-  if (on) $('btnDeplier').textContent = ($('tlabel').textContent.split('·')[0].trim() || 'Heure') + ' ▴';
+function replier(on){ document.querySelector('.bot').classList.toggle('replie', on); $('molette').hidden = !on;
+  if (on) dessinerMolette();
   try { localStorage.setItem('bandeauReplie', on ? '1' : '0'); } catch(e){}
   if (typeof majGraticule === 'function') setTimeout(majGraticule, 50); }
 $('btnReplier').onclick = () => replier(true);
-$('btnDeplier').onclick = () => { replier(false); majFrise(true); };
+$('btnDeplier').onclick = e => { e.stopPropagation(); replier(false); majFrise(true); };
+// ---------- Molette (bandeau replié) : un cylindre vu de face qu'on fait tourner du doigt pour avancer dans le temps ----------
+const MOL_H = 6;                                   // heures visibles de chaque côté du centre (un quart de tour)
+const tCourant = () => idx + (tFrac || 0);
+function dessinerMolette(){
+  const cv = $('molCv'); if ($('molette').hidden || !temps.length) return;
+  const r = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; cv.width = W * r; cv.height = H * r;
+  const ctx = cv.getContext('2d'); ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, W, H);
+  const T = tCourant(), c = W / 2, iNowF = (Date.now() - new Date(temps[iNow]).getTime()) / 3600e3 + iNow;
+  const g = ctx.createLinearGradient(0, 0, W, 0); g.addColorStop(0, 'rgba(0,0,0,.55)'); g.addColorStop(.18, 'rgba(0,0,0,0)'); g.addColorStop(.82, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)');
+  for (let k = Math.ceil((T - MOL_H) * 6) / 6; k <= T + MOL_H; k += 1 / 6) {           // un trait toutes les 10 min
+    if (k < iNow - 0.01 || k > temps.length - 1) continue;
+    const th = (k - T) / MOL_H * Math.PI / 2, x = c + (W / 2 - 4) * Math.sin(th), a = Math.cos(th);
+    const heure = Math.abs(k - Math.round(k)) < 0.01, h = new Date(new Date(temps[Math.round(k)] || temps[0]).getTime()).getHours();
+    ctx.globalAlpha = 0.25 + 0.75 * a; ctx.strokeStyle = heure ? '#e2e8f0' : '#64748b'; ctx.lineWidth = heure ? 1.6 : 1;
+    const lh = (heure ? 12 : 6) * (0.6 + 0.4 * a); ctx.beginPath(); ctx.moveTo(x, H - 2); ctx.lineTo(x, H - 2 - lh); ctx.stroke();
+    if (heure && a > 0.35) { ctx.fillStyle = h < 7 || h > 20 ? '#94a3b8' : '#e2e8f0'; ctx.font = `600 ${Math.round(9 + 2 * a)}px Inter,system-ui`; ctx.textAlign = 'center'; ctx.fillText(h + 'h', x, H - 16); }
+  }
+  // « maintenant » en jaune
+  const thN = (iNowF - T) / MOL_H * Math.PI / 2;
+  if (Math.abs(thN) < Math.PI / 2) { const x = c + (W / 2 - 4) * Math.sin(thN); ctx.globalAlpha = 1; ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x, H - 1); ctx.lineTo(x, H - 18); ctx.stroke(); }
+  ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(c, 0); ctx.lineTo(c, H); ctx.stroke();   // repère central
+  const d = new Date(new Date(temps[idx]).getTime() + (tFrac || 0) * 3600e3);
+  $('molLbl').textContent = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} · ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`;
+}
+let tMolCour = 0;
+function voirInstant(T, fin){
+  T = Math.max(iNow, Math.min(temps.length - 1, T));
+  if (fin) T = Math.round(T);
+  idx = Math.min(temps.length - 1, Math.floor(T)); tFrac = T - idx;
+  if (fin || tFrac < 0.001) tFrac = 0;
+  majVentDoux(); majBaro(); dessinerMaree(temps[idx]); dessinerMolette();
+  const now = performance.now(); if (now - tMolCour > 90) { tMolCour = now; dessinerCourants(); dessinerPluie(); majFond(); }
+  if (fin) { tempsSeul = true; dessiner(); tempsSeul = false; dessinerMolette(); }
+}
+{ const el = $('molette'); let x0 = null, T0 = 0, vit = 0, tPrec = 0, xPrec = 0, bouge = false, inertie = null;
+  const hParPx = () => MOL_H / ((el.clientWidth / 2) * Math.PI / 2);
+  el.addEventListener('pointerdown', e => { if (e.target.id === 'btnDeplier') return; cancelAnimationFrame(inertie); el.setPointerCapture(e.pointerId);
+    x0 = xPrec = e.clientX; T0 = tCourant(); tPrec = performance.now(); vit = 0; bouge = false; el.style.cursor = 'grabbing'; });
+  el.addEventListener('pointermove', e => { if (x0 === null) return; if (Math.abs(e.clientX - x0) > 3) bouge = true;
+    const t = performance.now(), dt = Math.max(1, t - tPrec); vit = 0.7 * vit + 0.3 * (-(e.clientX - xPrec) * hParPx() / dt); xPrec = e.clientX; tPrec = t;
+    voirInstant(T0 - (e.clientX - x0) * hParPx(), false); });
+  const fin = () => { if (x0 === null) return; x0 = null; el.style.cursor = '';
+    if (!bouge) { replier(false); majFrise(true); return; }                                    // simple toucher : on rouvre le bandeau
+    let T = tCourant();
+    const elan = () => { vit *= 0.94; T += vit * 16; if (Math.abs(vit) > 0.00015 && T > iNow && T < temps.length - 1) { voirInstant(T, false); inertie = requestAnimationFrame(elan); } else voirInstant(T, true); };
+    elan(); };
+  el.addEventListener('pointerup', fin); el.addEventListener('pointercancel', fin);
+  addEventListener('resize', dessinerMolette);
+}
 try { if (localStorage.getItem('bandeauReplie') === '1') setTimeout(() => replier(true), 300); } catch(e){}
 try { if (localStorage.getItem('avertissement') !== 'ok') $('avert').hidden = false; } catch(e) { $('avert').hidden = false; }
 $('okAvert').onclick = () => { try { localStorage.setItem('avertissement', 'ok'); } catch(e){} $('avert').hidden = true; };
