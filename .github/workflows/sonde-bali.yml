@@ -1,0 +1,13 @@
+name: Exploration balisage
+on: workflow_dispatch
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir t
+          for zxy in "12 1965 1440" "13 3931 2881" "14 7862 5763" "15 15725 11527" "16 31451 23055"; do set -- $zxy
+            curl -sS -A "Mozilla/5.0" -H "Referer: https://ar-mor-nav.github.io/" -o t/z$1.png "https://services.data.shom.fr/INSPIRE/wmts?service=WMTS&request=GetTile&version=1.0.0&layer=BALISAGE_PYR_PNG_3857_WMTS&style=normal&tilematrixset=3857&format=image/png&tilematrix=$1&tilerow=$3&tilecol=$2"; done
+          ls -la t; curl -sS "https://services.data.shom.fr/INSPIRE/wmts?service=WMTS&request=GetCapabilities" | grep -A3 -i "BALISAGE_PYR_PNG_3857_WMTS" | head -20
+      - uses: actions/upload-artifact@v4
+        with: {name: tuiles, path: t}
