@@ -277,7 +277,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.11.1';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.11.2';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
@@ -301,7 +301,7 @@ map.on('popupopen', e => requestAnimationFrame(() => recalerBulle(e.popup)));
 map.on('zoomend moveend', () => { if (map._popup) recalerBulle(map._popup); });
 map.on('moveend', () => { const c = map.getCenter(); history.replaceState(null, '', `#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`); });
 const calqueNoms = L.layerGroup().addTo(map), calqueMouil = L.layerGroup().addTo(map);
-const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom':bali, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom (visible en zoomant)':bali, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
 // Le menu des calques sort de la carte pour passer au-dessus des barres
 { const box = document.createElement('div'); box.className = 'calques'; document.body.appendChild(box); box.appendChild(ctlCalques.getContainer()); }
 const calque = L.layerGroup().addTo(map);
