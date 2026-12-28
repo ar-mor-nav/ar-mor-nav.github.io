@@ -289,7 +289,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.13.1';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.13.2';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
@@ -317,7 +317,7 @@ map.on('popupopen', e => requestAnimationFrame(() => recalerBulle(e.popup)));
 map.on('zoomend moveend', () => { if (map._popup) recalerBulle(map._popup); });
 map.on('moveend', () => { const c = map.getCenter(); history.replaceState(null, '', `#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`); });
 const calqueNoms = L.layerGroup().addTo(map), calqueMouil = L.layerGroup().addTo(map);
-const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms : îles, ports, villages, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom (visible en zoomant)':bali, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms marins : îles, ports, phares, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom (visible en zoomant)':bali, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
 // Le menu des calques sort de la carte pour passer au-dessus des barres
 { const box = document.createElement('div'); box.className = 'calques'; document.body.appendChild(box); box.appendChild(ctlCalques.getContainer()); }
 const calque = L.layerGroup().addTo(map);
@@ -1077,7 +1077,8 @@ const SYMB = {
   amer: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="#fff" stroke="#6b21a8" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" fill="#6b21a8"/></svg>'};
 const RESTR = {'1':'mouillage interdit','2':'mouillage réglementé','3':'pêche interdite','4':'pêche réglementée','7':'entrée interdite','8':'entrée réglementée','13':'sans sillage','14':'zone à éviter','27':'vitesse limitée'};
 const ANCRE = '<svg viewBox="0 0 24 24" fill="none" stroke="#0b5fa5" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="5" r="2.3"/><path d="M12 7.5V21M5 13a7 7 0 0 0 14 0"/></svg>';
-const ZMIN = {ville:10, ile:11, port:12, village:12, phare:12, amer:13, ilot:14}, ORDRE = ['ville','ile','port','phare','village','amer','ilot'];
+// villes et villages : déjà écrits par le plan OpenStreetMap, on ne les répète pas (sinon doublons)
+const ZMIN = {ile:11, port:12, phare:12, amer:13, ilot:14}, ORDRE = ['ville','ile','port','phare','village','amer','ilot'];
 const mesure = document.createElement('canvas').getContext('2d');
 const chevauche = r => occupe.some(o => r[0] < o[2] && r[2] > o[0] && r[1] < o[3] && r[3] > o[1]);
 async function chargerGeo(){
