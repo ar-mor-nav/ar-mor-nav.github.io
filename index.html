@@ -255,26 +255,40 @@ const shomTile = (layer, zmax = 15, opts = {}) => L.tileLayer(
   {maxNativeZoom:zmax, maxZoom:18, zIndex:5, attribution:'© Shom', ...opts});
 // Plan OpenStreetMap avec la mer rendue transparente : les fonds marins passent dessous, la terre d'OSM les recouvre
 // (plus d'estran ni de sondes qui débordent sur les routes). Si le navigateur refuse la retouche, plan normal et fonds par-dessus.
-const EAU_OSM = [170, 211, 223];
+// Couleur de la mer de chaque fond de plan : connue pour OSM, sinon mesurée une fois sur une tuile de pleine mer (au large de la Bretagne)
+const chargerImg = u => new Promise((ok, ko) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = ko; i.src = u; });
+function couleurMer(url){
+  const z = 9, x = Math.floor((-5.2 + 180) / 360 * 2 ** z), la = 46.9 * Math.PI / 180, y = Math.floor((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * 2 ** z);
+  return chargerImg(url.replace('{z}', z).replace('{x}', x).replace('{y}', y)).then(img => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256; const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0);
+    const p = ctx.getImageData(0, 0, 256, 256).data, n = {}; let best = null;
+    for (let i = 0; i < p.length; i += 16) { const k = `${p[i]},${p[i+1]},${p[i+2]}`; n[k] = (n[k] || 0) + 1; if (!best || n[k] > n[best]) best = k; }
+    return best.split(',').map(Number);
+  }).catch(() => null);
+}
 const PlanOSM = L.GridLayer.extend({
   createTile(c, done){
-    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256, o = this.options;
+    if (!o._eau) o._eau = o.eau ? Promise.resolve(o.eau) : couleurMer(o.url);
     const img = new Image(); img.crossOrigin = 'anonymous';
-    img.onload = () => { const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0);
-      try { const d = ctx.getImageData(0, 0, 256, 256), p = d.data;
-        for (let i = 0; i < p.length; i += 4) { const e = Math.abs(p[i] - EAU_OSM[0]) + Math.abs(p[i+1] - EAU_OSM[1]) + Math.abs(p[i+2] - EAU_OSM[2]);
+    img.onload = () => o._eau.then(EAU => { const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0);
+      if (EAU) try { const d = ctx.getImageData(0, 0, 256, 256), p = d.data;
+        for (let i = 0; i < p.length; i += 4) { const e = Math.abs(p[i] - EAU[0]) + Math.abs(p[i+1] - EAU[1]) + Math.abs(p[i+2] - EAU[2]);
           if (e < 40) p[i+3] = Math.max(0, Math.min(255, (e - 10) * 8.5)); }
         ctx.putImageData(d, 0, 0);
       } catch(e) { fondsDessus(); }
-      done(null, cv); };
-    // tuile en échec (réseau, serveur OSM saturé) : on réessaie, sans jamais repasser les fonds par-dessus toute la carte
+      done(null, cv); });
+    // tuile en échec (réseau, serveur saturé) : on réessaie, sans jamais repasser les fonds par-dessus toute la carte
     let essais = 0;
     img.onerror = () => { if (++essais <= 2) setTimeout(() => { img.src = img.src.split('?')[0] + '?r=' + essais; }, 800 * essais); else done(null, cv); };
-    img.src = `https://tile.openstreetmap.org/${c.z}/${c.x}/${c.y}.png`;
+    img.src = o.url.replace('{z}', c.z).replace('{x}', c.x).replace('{y}', c.y);
     return cv;
   }
 });
-const osm = new PlanOSM({maxZoom:18, maxNativeZoom:19, zIndex:2, attribution:'© OpenStreetMap'});
+const osm = new PlanOSM({url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', eau:[170, 211, 223], maxZoom:18, maxNativeZoom:19, zIndex:2, attribution:'© OpenStreetMap'});
+const osmfr = new PlanOSM({url:'https://a.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', maxZoom:18, maxNativeZoom:19, zIndex:2, attribution:'© OpenStreetMap France, données © OpenStreetMap'});
+const carto = new PlanOSM({url:'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', maxZoom:18, maxNativeZoom:19, zIndex:2, attribution:'© CARTO, données © OpenStreetMap'});
+const PLANS = {'Plan OpenStreetMap':osm, 'Plan OpenStreetMap France (essai)':osmfr, 'Plan CARTO, plus sobre (essai)':carto};
 let fondsAuDessus = false;
 function fondsDessus(){ if (fondsAuDessus) return; fondsAuDessus = true; prof.eachLayer(l => l.setZIndex(3)); }
 // Fonds marins façon carte marine : tuiles fabriquées depuis le MNT Shom du Morbihan (20 m), profondeurs sous les
@@ -289,9 +303,11 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.13.3';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.14.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
-const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
+let planNom = 'Plan OpenStreetMap'; try { const n = localStorage.getItem('plan'); if (n && PLANS[n]) planNom = n; } catch(e){}
+const map = L.map('map', {zoomControl:false, layers:[PLANS[planNom], prof, bali]}).setView(spot.centre, spot.zoom);
+map.on('baselayerchange', e => { try { localStorage.setItem('plan', e.name); } catch(err){} });
 const calqueSondes = L.layerGroup().addTo(map);
 // Position dans l'adresse (#lat,lon,zoom) : permet de rouvrir ou partager une vue
 { const m = location.hash.match(/^#(-?[\d.]+),(-?[\d.]+),(\d+)/);
@@ -317,7 +333,7 @@ map.on('popupopen', e => requestAnimationFrame(() => recalerBulle(e.popup)));
 map.on('zoomend moveend', () => { if (map._popup) recalerBulle(map._popup); });
 map.on('moveend', () => { const c = map.getCenter(); history.replaceState(null, '', `#${c.lat.toFixed(4)},${c.lng.toFixed(4)},${map.getZoom()}`); });
 const calqueNoms = L.layerGroup().addTo(map), calqueMouil = L.layerGroup().addTo(map);
-const ctlCalques = L.control.layers({'Plan OpenStreetMap':osm}, {'Noms marins : îles, ports, phares, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom (visible en zoomant)':bali, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
+const ctlCalques = L.control.layers(PLANS, {'Noms marins : îles, ports, phares, amers':calqueNoms, 'Mouillages et zones réglementées':calqueMouil, 'Fonds marins, basse mer coef. 120 (Shom)':prof, 'Sondes (m sous basse mer coef. 120)':calqueSondes, 'Balisage Shom (visible en zoomant)':bali, 'Feux & marques OpenSeaMap':osmSea}, {position:'topright', collapsed:true}).addTo(map);
 // Le menu des calques sort de la carte pour passer au-dessus des barres
 { const box = document.createElement('div'); box.className = 'calques'; document.body.appendChild(box); box.appendChild(ctlCalques.getContainer()); }
 const calque = L.layerGroup().addTo(map);
