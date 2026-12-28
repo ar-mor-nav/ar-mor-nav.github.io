@@ -124,6 +124,12 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .moi{width:20px;height:20px;transform:translate(-50%,-50%)}.moi svg{width:20px;height:20px;overflow:visible;filter:drop-shadow(0 1px 2px #0008)}
 .outil{position:fixed;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 108px);z-index:1100;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 20px #0005;color:#cbd5e1;display:grid;place-items:center;cursor:pointer}
 .outil svg{width:24px;height:24px}.outil.on{background:#fbbf24;color:#0b1626}
+#favPanel{position:fixed;right:max(64px,calc(env(safe-area-inset-right) + 64px));top:calc(max(8px,env(safe-area-inset-top)) + 270px);z-index:1150;width:min(300px,calc(100vw - 84px));background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:14px;padding:10px;color:#e2e8f0;font:14px Inter,system-ui;box-shadow:0 6px 20px #0006}
+#favPanel[hidden]{display:none}.favtitre{font-weight:800;color:#fff;margin-bottom:6px}
+.favl{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}.favl .nm{flex:1;min-width:0;text-align:left;background:none;border:0;color:#fff;font:600 14px Inter,system-ui;padding:8px 2px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.favl button.ic{background:none;border:1px solid var(--line);color:#cbd5e1;border-radius:8px;width:34px;height:32px;cursor:pointer;font-size:15px}.favl button.ic.on{color:#fbbf24;border-color:#fbbf24}
+.favajout{display:flex;gap:6px;margin:8px 0 4px}.favajout input{flex:1;min-width:0;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:8px;color:#fff;padding:8px;font:14px Inter,system-ui}.favajout button{border:0;border-radius:8px;background:var(--acc);color:#0b1626;font:800 18px Inter;width:40px;cursor:pointer}
+#favPanel small{display:block;opacity:.7;font-size:11px}.favfermer{margin-top:8px;width:100%;min-height:36px;border:1px solid var(--line);background:none;color:#fff;border-radius:10px;font:600 13px Inter,system-ui;cursor:pointer}
 #mesurePanel{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(8px,env(safe-area-inset-top)) + 150px);z-index:1100;display:flex;gap:8px;align-items:center;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid #fbbf24;border-radius:14px;padding:6px 8px 6px 12px;color:#fff;font:600 13px Inter,system-ui;box-shadow:0 6px 20px #0005;max-width:94vw}
 #mesurePanel[hidden]{display:none}#mesurePanel b{font-size:15px;color:#fbbf24}
 #mesurePanel button{border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;border-radius:10px;min-width:38px;height:34px;font:700 14px Inter,system-ui;cursor:pointer}
@@ -183,6 +189,10 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <button class="outil" id="btnQuart" style="top:calc(max(8px,env(safe-area-inset-top)) + 162px)" aria-label="Mode quart" title="Mode quart : écran noir, infos essentielles, écran toujours allumé"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
 <button class="outil" id="btnAis" style="top:calc(max(8px,env(safe-area-inset-top)) + 216px)" aria-label="Bateaux autour (AIS)" title="Bateaux autour : ouvre MarineTraffic sur cette zone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15h18l-2.5 4.5h-13z"/><path d="M12 3v12M12 4l6 9h-6"/><path d="M12 6l-4 7h4"/></svg></button>
 <button class="outil" id="btnGrille" style="top:calc(max(8px,env(safe-area-inset-top)) + 270px)" aria-label="Coordonnées et quadrillage" title="Afficher / masquer les coordonnées et le quadrillage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v18M16 3v18M3 8h18M3 16h18"/></svg></button>
+<button class="outil" id="btnFav" style="top:calc(max(8px,env(safe-area-inset-top)) + 324px)" aria-label="Zones favorites" title="Zones favorites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
+<div id="favPanel" hidden><div class="favtitre">Zones favorites</div><div id="favListe"></div>
+  <div class="favajout"><input id="favNom" placeholder="Nom de cette vue (ex. Crouesty)" maxlength="30"><button id="favAjout">＋</button></div>
+  <small>★ = vue affichée à l'ouverture (sinon : la dernière vue).</small><button id="favFermer" class="favfermer">Fermer</button></div>
 <div id="graticule" hidden></div>
 <div id="quart" hidden><div class="qgrille" id="qGrille"></div><div class="qbas"><button id="qCouleur">Couleur</button><button id="qFin">Quitter</button></div></div>
 <div class="top">
@@ -279,12 +289,16 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.12.2';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.13.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
 // Position dans l'adresse (#lat,lon,zoom) : permet de rouvrir ou partager une vue
-{ const m = location.hash.match(/^#(-?[\d.]+),(-?[\d.]+),(\d+)/); if (m) map.setView([+m[1], +m[2]], +m[3]); }
+{ const m = location.hash.match(/^#(-?[\d.]+),(-?[\d.]+),(\d+)/);
+  let F = []; try { F = JSON.parse(localStorage.getItem('favoris')) || []; } catch(e){}
+  const dep = F.find(x => x.depart); let v = null; try { v = JSON.parse(localStorage.getItem('derniereVue')); } catch(e){}
+  if (m) map.setView([+m[1], +m[2]], +m[3]); else if (dep) map.setView([dep.la, dep.lo], dep.z); else if (v) map.setView([v.la, v.lo], v.z); }
+map.on('moveend', () => { const c = map.getCenter(); try { localStorage.setItem('derniereVue', JSON.stringify({la: +c.lat.toFixed(4), lo: +c.lng.toFixed(4), z: map.getZoom()})); } catch(e){} });
 // Bulle qui sortirait de l'écran (ou passerait sous les barres) : on décale la bulle seule, la pointe reste sur le point touché ;
 // trop haut, elle passe sous le point
 function recalerBulle(pp){
@@ -1380,6 +1394,23 @@ function basculerMesure(on){
   map.closePopup(); dessinerMesure();
 }
 $('btnMesure').onclick = () => basculerMesure(!outilMesure);
+// ---------- Zones favorites : vues enregistrées, l'une peut être la vue de démarrage ----------
+const favoris = () => { try { return JSON.parse(localStorage.getItem('favoris')) || []; } catch(e) { return []; } };
+const ecrireFav = F => { try { localStorage.setItem('favoris', JSON.stringify(F)); } catch(e){} majFav(); };
+function majFav(){
+  const F = favoris();
+  $('favListe').innerHTML = F.length ? F.map((x, i) => `<div class="favl"><button class="nm" data-i="${i}">${x.nom.replace(/</g, '&lt;')}</button><button class="ic ${x.depart ? 'on' : ''}" data-dep="${i}" title="Vue de démarrage">★</button><button class="ic" data-sup="${i}" title="Supprimer">✕</button></div>`).join('')
+    : '<small>Aucune zone pour l\'instant : place la carte sur ta zone, donne-lui un nom et touche ＋.</small>';
+}
+$('btnFav').onclick = () => { const o = $('favPanel').hidden; $('favPanel').hidden = !o; $('btnFav').classList.toggle('on', o); if (o) majFav(); };
+$('favFermer').onclick = () => { $('favPanel').hidden = true; $('btnFav').classList.remove('on'); };
+$('favAjout').onclick = () => { const nom = $('favNom').value.trim() || `Zone ${favoris().length + 1}`, c = map.getCenter();
+  ecrireFav([...favoris(), {nom, la: +c.lat.toFixed(4), lo: +c.lng.toFixed(4), z: map.getZoom()}]); $('favNom').value = ''; };
+$('favNom').addEventListener('keydown', e => { if (e.key === 'Enter') $('favAjout').click(); });
+$('favListe').onclick = e => { const b = e.target.closest('button'); if (!b) return; const F = favoris();
+  if (b.dataset.i != null) { const x = F[+b.dataset.i]; map.setView([x.la, x.lo], x.z); $('favFermer').click(); }
+  else if (b.dataset.dep != null) { const k = +b.dataset.dep, on = !F[k].depart; F.forEach(x => delete x.depart); if (on) F[k].depart = true; ecrireFav(F); }
+  else if (b.dataset.sup != null) { F.splice(+b.dataset.sup, 1); ecrireFav(F); } };
 // Bateaux autour : MarineTraffic s'ouvre centré sur la zone affichée (leurs données ne peuvent pas être reprises dans l'appli)
 $('btnAis').onclick = () => { const c = map.getCenter(), z = Math.min(16, Math.max(6, map.getZoom()));
   window.open(`https://www.marinetraffic.com/fr/ais/home/centerx:${c.lng.toFixed(4)}/centery:${c.lat.toFixed(4)}/zoom:${z}`, '_blank', 'noopener'); };
