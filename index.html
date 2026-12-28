@@ -128,7 +128,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 #favPanel[hidden]{display:none}.favtitre{font-weight:800;color:#fff;margin-bottom:6px}
 .favl{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}.favl .nm{flex:1;min-width:0;text-align:left;background:none;border:0;color:#fff;font:600 14px Inter,system-ui;padding:8px 2px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .favl button.ic{background:none;border:1px solid var(--line);color:#cbd5e1;border-radius:8px;width:34px;height:32px;cursor:pointer;font-size:15px}.favl button.ic.on{color:#fbbf24;border-color:#fbbf24}
-.favajout{display:flex;gap:6px;margin:8px 0 4px}.favajout input{flex:1;min-width:0;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:8px;color:#fff;padding:8px;font:14px Inter,system-ui}.favajout button{border:0;border-radius:8px;background:var(--acc);color:#0b1626;font:800 18px Inter;width:40px;cursor:pointer}
+.favajout{display:flex;gap:6px;margin:8px 0 4px}.favajout input{-webkit-appearance:none;appearance:none;flex:1;min-width:0;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:8px;color:#fff;padding:8px;font:14px Inter,system-ui}.favajout button{border:0;border-radius:8px;background:var(--acc);color:#0b1626;font:800 18px Inter;width:40px;cursor:pointer}
 #favPanel small{display:block;opacity:.7;font-size:11px}.favfermer{margin-top:8px;width:100%;min-height:36px;border:1px solid var(--line);background:none;color:#fff;border-radius:10px;font:600 13px Inter,system-ui;cursor:pointer}
 #mesurePanel{position:fixed;left:50%;transform:translateX(-50%);top:calc(max(8px,env(safe-area-inset-top)) + 150px);z-index:1100;display:flex;gap:8px;align-items:center;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid #fbbf24;border-radius:14px;padding:6px 8px 6px 12px;color:#fff;font:600 13px Inter,system-ui;box-shadow:0 6px 20px #0005;max-width:94vw}
 #mesurePanel[hidden]{display:none}#mesurePanel b{font-size:15px;color:#fbbf24}
@@ -191,7 +191,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <button class="outil" id="btnGrille" style="top:calc(max(8px,env(safe-area-inset-top)) + 270px)" aria-label="Coordonnées et quadrillage" title="Afficher / masquer les coordonnées et le quadrillage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v18M16 3v18M3 8h18M3 16h18"/></svg></button>
 <button class="outil" id="btnFav" style="top:calc(max(8px,env(safe-area-inset-top)) + 324px)" aria-label="Zones favorites" title="Zones favorites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
 <div id="favPanel" hidden><div class="favtitre">Zones favorites</div><div id="favListe"></div>
-  <div class="favajout"><input id="favNom" placeholder="Nom de cette vue (ex. Crouesty)" maxlength="30"><button id="favAjout">＋</button></div>
+  <div class="favajout"><input id="favNom" type="search" name="zone-libelle-carte" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" data-lpignore="true" data-form-type="other" enterkeyhint="done" placeholder="Ex. Crouesty, Glénan…" maxlength="30"><button id="favAjout">＋</button></div>
   <small>★ = vue affichée à l'ouverture (sinon : la dernière vue).</small><button id="favFermer" class="favfermer">Fermer</button></div>
 <div id="graticule" hidden></div>
 <div id="quart" hidden><div class="qgrille" id="qGrille"></div><div class="qbas"><button id="qCouleur">Couleur</button><button id="qFin">Quitter</button></div></div>
@@ -289,7 +289,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.13.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.13.1';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
