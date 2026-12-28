@@ -286,9 +286,7 @@ const PlanOSM = L.GridLayer.extend({
   }
 });
 const osm = new PlanOSM({url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png', eau:[170, 211, 223], maxZoom:18, maxNativeZoom:19, zIndex:2, attribution:'© OpenStreetMap'});
-const osmfr = new PlanOSM({url:'https://a.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', maxZoom:18, maxNativeZoom:19, zIndex:2, attribution:'© OpenStreetMap France, données © OpenStreetMap'});
-const carto = new PlanOSM({url:'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', maxZoom:18, maxNativeZoom:19, zIndex:2, attribution:'© CARTO, données © OpenStreetMap'});
-const PLANS = {'Plan OpenStreetMap':osm, 'Plan OpenStreetMap France (essai)':osmfr, 'Plan CARTO, plus sobre (essai)':carto};
+const PLANS = {'Plan OpenStreetMap':osm};
 let fondsAuDessus = false;
 function fondsDessus(){ if (fondsAuDessus) return; fondsAuDessus = true; prof.eachLayer(l => l.setZIndex(3)); }
 // Fonds marins façon carte marine : tuiles fabriquées depuis le MNT Shom du Morbihan (20 m), profondeurs sous les
@@ -303,7 +301,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.14.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.14.1';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 let planNom = 'Plan OpenStreetMap'; try { const n = localStorage.getItem('plan'); if (n && PLANS[n]) planNom = n; } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[PLANS[planNom], prof, bali]}).setView(spot.centre, spot.zoom);
