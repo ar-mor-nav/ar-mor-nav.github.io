@@ -301,7 +301,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.14.1';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.14.2';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 let planNom = 'Plan OpenStreetMap'; try { const n = localStorage.getItem('plan'); if (n && PLANS[n]) planNom = n; } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[PLANS[planNom], prof, bali]}).setView(spot.centre, spot.zoom);
@@ -311,7 +311,14 @@ const calqueSondes = L.layerGroup().addTo(map);
 { const m = location.hash.match(/^#(-?[\d.]+),(-?[\d.]+),(\d+)/);
   let F = []; try { F = JSON.parse(localStorage.getItem('favoris')) || []; } catch(e){}
   const dep = F.find(x => x.depart); let v = null; try { v = JSON.parse(localStorage.getItem('derniereVue')); } catch(e){}
-  if (m) map.setView([+m[1], +m[2]], +m[3]); else if (dep) map.setView([dep.la, dep.lo], dep.z); else if (v) map.setView([v.la, v.lo], v.z); }
+  // dans l'appli installée, l'adresse garde la dernière position (#…) : on l'ignore, sinon le favori de démarrage ne s'appliquerait jamais
+  const installee = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (m && !installee) map.setView([+m[1], +m[2]], +m[3]); else if (dep) map.setView([dep.la, dep.lo], dep.z); else if (v) map.setView([v.la, v.lo], v.z);
+  // appli laissée en arrière-plan plus de 3 h puis rouverte : retour sur le favori de démarrage
+  let cache = 0; document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { cache = Date.now(); return; }
+    if (cache && Date.now() - cache > 3 * 3600e3) { let G = []; try { G = JSON.parse(localStorage.getItem('favoris')) || []; } catch(e){} const d = G.find(x => x.depart); if (d) map.setView([d.la, d.lo], d.z); }
+  }); }
 map.on('moveend', () => { const c = map.getCenter(); try { localStorage.setItem('derniereVue', JSON.stringify({la: +c.lat.toFixed(4), lo: +c.lng.toFixed(4), z: map.getZoom()})); } catch(e){} });
 // Bulle qui sortirait de l'écran (ou passerait sous les barres) : on décale la bulle seule, la pointe reste sur le point touché ;
 // trop haut, elle passe sous le point
