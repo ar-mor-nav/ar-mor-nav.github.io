@@ -277,7 +277,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.11.2';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.12.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 const map = L.map('map', {zoomControl:false, layers:[osm, prof, bali]}).setView(spot.centre, spot.zoom);
 const calqueSondes = L.layerGroup().addTo(map);
@@ -1159,8 +1159,16 @@ map.on('moveend', () => chargerSondes().then(() => { dessinerSondes(); if (typeo
 Promise.all([chargerSondes(), chargerGeo()]).then(textes);
 
 // Toucher la carte : profondeur à cet endroit + hauteur d'eau prévue
-const repere = L.marker([0, 0], {interactive:false, icon:L.divIcon({className:'', iconSize:[22, 26], iconAnchor:[3, 25],
-  html:'<svg width="22" height="26" viewBox="0 0 22 26"><path d="M3 25V2" stroke="#0b1626" stroke-width="2" stroke-linecap="round"/><path d="M4 2h15l-4 4.5 4 4.5H4z" fill="#f87171" stroke="#0b1626" stroke-width="1"/><circle cx="3" cy="25" r="2.2" fill="#fbbf24" stroke="#0b1626"/></svg>'})});
+const repere = L.marker([0, 0], {draggable:true, autoPan:false, zIndexOffset:900, icon:L.divIcon({className:'', iconSize:[48, 52], iconAnchor:[20, 42],
+  html:'<svg style="position:absolute;left:17px;top:17px" width="22" height="26" viewBox="0 0 22 26"><path d="M3 25V2" stroke="#0b1626" stroke-width="2" stroke-linecap="round"/><path d="M4 2h15l-4 4.5 4 4.5H4z" fill="#f87171" stroke="#0b1626" stroke-width="1"/><circle cx="3" cy="25" r="2.2" fill="#fbbf24" stroke="#0b1626"/></svg>'})});
+// Drapeau de sonde déplaçable : on le fait glisser du doigt, la bulle le suit et se met à jour en direct
+{ let tDrag = 0;
+  const suivre = fin => { if (!popFond || !map.hasLayer(popFond)) return; const ll = repere.getLatLng(); popFond.setLatLng(ll);
+    const t = performance.now(); if (!fin && t - tDrag < 60) return; tDrag = t;
+    popFond.setContent(`<div class="fondpop">${contenuFond(ll)}</div>`); recalerBulle(popFond); };
+  repere.on('drag', () => suivre(false));
+  repere.on('dragend', () => chargerSondes().then(() => suivre(true)));
+}
 // ---------- Position GPS du téléphone ----------
 // 1er appui : affiche la position et la suit ; si tu déplaces la carte, le suivi s'arrête (la position reste) ;
 // appui suivant : recentre et reprend le suivi ; appui pendant le suivi : coupe le GPS.
