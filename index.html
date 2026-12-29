@@ -44,7 +44,8 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .jours button{flex:1 0 auto;min-height:30px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.05);color:#cbd5e1;font:700 12px Inter,system-ui;padding:0 10px;cursor:pointer;text-transform:capitalize}
 .jours button.on{background:rgba(56,189,248,.22);border-color:var(--acc);color:#fff}
 /* Règle horaire : on la fait glisser d'un doigt, l'heure sous le curseur central est sélectionnée */
-.frisebox{position:relative;margin-top:8px}
+.frisebox{position:relative;margin-top:8px}#meteoCv{display:block;width:100%;height:54px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}#meteoCv[hidden]{display:none}
+.meteoLeg{position:absolute;left:0;top:0;font:700 10px Inter,system-ui;color:#cbd5e1;pointer-events:none;display:flex;gap:8px}.meteoLeg:empty{display:none}.meteoLeg i{font-style:normal}
 .bulleH{position:absolute;bottom:calc(100% + 10px);transform:translateX(-50%);background:var(--acc);color:#0b1626;font:800 15px Inter,system-ui;padding:5px 10px;border-radius:10px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 16px #0006;z-index:5}
 .bulleH::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--acc)}
 .bulleH[hidden]{display:none}
@@ -217,7 +218,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
   <div class="timebox">
     <div class="row"><span id="tlabel">…</span><span id="etat"></span><button class="maint" id="btnNow">Maintenant</button><button class="aide" id="btnLeg" aria-label="Légende">?</button><button class="aide" id="btnReplier" aria-label="Replier le bandeau">▾</button></div>
     <div class="jours" id="jours"></div>
-    <div class="frisebox"><div class="bulleH" id="bulleH" hidden></div><div class="frise" id="frise" role="listbox" aria-label="Heure de la prévision"></div></div>
+    <div class="frisebox"><div class="bulleH" id="bulleH" hidden></div><canvas id="meteoCv" hidden></canvas><div class="meteoLeg" id="meteoLeg"></div><div class="frise" id="frise" role="listbox" aria-label="Heure de la prévision"></div></div>
   </div>
 </div>
 
@@ -302,7 +303,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.14.4';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.15.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 let planNom = 'Plan OpenStreetMap'; try { const n = localStorage.getItem('plan'); if (n && PLANS[n]) planNom = n; } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[PLANS[planNom], prof, bali]}).setView(spot.centre, spot.zoom);
@@ -603,6 +604,46 @@ const pluieTxt = r => r < 0.1 ? '' : r < 2.5 ? 'pluie faible' : r < 7.6 ? 'pluie
 const courantTxt = v => v < 0.5 ? 'courant faible' : v < 1.5 ? 'courant modéré' : v < 3 ? 'courant fort' : 'courant très fort';
 const ech = t => t ? `<small style="display:block;margin:-2px 0 4px 23px;opacity:.75">${t}</small>` : '';
 
+// ---------- Météogramme au-dessus de la frise : courbes du vent (moyen et rafales) et des vagues, alignées sur les heures ----------
+function dessinerMeteogramme(){
+  const cv = $('meteoCv'), fr = $('frise'), leg = $('meteoLeg');
+  const veut = (actifs.has('vent') || actifs.has('mer')) && zone && temps.length && !document.querySelector('.bot').classList.contains('replie');
+  cv.hidden = !veut; if (!veut) { leg.innerHTML = ''; return; }
+  const p = maPos ? [maPos.lat, maPos.lon] : [map.getCenter().lat, map.getCenter().lng];
+  const w = plusProche(zone.vent, p).hourly, m = zone.mer && zone.mer.length ? plusProche(zone.mer, p) : null;
+  const im = m ? Object.fromEntries(m.hourly.time.map((t, k) => [t, k])) : {};
+  const r = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+  if (cv.width !== W * r || cv.height !== H * r) { cv.width = W * r; cv.height = H * r; }
+  const ctx = cv.getContext('2d'); ctx.setTransform(r, 0, 0, r, 0, 0); ctx.clearRect(0, 0, W, H);
+  // abscisse de chaque heure = position de son bouton dans la frise (suit le glissement)
+  const bs = [...fr.querySelectorAll('button[data-i]')], x0 = fr.getBoundingClientRect().left, xc = cv.getBoundingClientRect().left;
+  const pts = bs.map(b => { const rc = b.getBoundingClientRect(); return [rc.left + rc.width / 2 - xc, +b.dataset.i]; }).filter(([x]) => x > -60 && x < W + 60);
+  if (pts.length < 2) return;
+  const haut = 14, bas = H - 3, Y = (v, max) => bas - Math.min(1, v / max) * (bas - haut);
+  const vmax = Math.max(25, ...pts.map(([, i]) => w.wind_gusts_10m[i] || 0)) * 1.05;
+  const hs = pts.map(([, i]) => m && im[temps[i]] != null ? m.hourly.wave_height[im[temps[i]]] : null), hmax = Math.max(2, ...hs.filter(v => v != null)) * 1.1;
+  const trace = (vals, max, col, larg, tirets) => { ctx.beginPath(); let go = false;
+    pts.forEach(([x], k) => { const v = vals[k]; if (v == null) { go = false; return; } const y = Y(v, max); go ? ctx.lineTo(x, y) : ctx.moveTo(x, y); go = true; });
+    ctx.strokeStyle = col; ctx.lineWidth = larg; ctx.setLineDash(tirets || []); ctx.stroke(); ctx.setLineDash([]); };
+  // repères : seuils de vent (15 et 22 kn) en pointillé léger
+  if (actifs.has('vent')) for (const sv of SEUILS.vent) { const y = Y(sv, vmax); ctx.strokeStyle = sv >= SEUILS.vent[1] ? 'rgba(248,113,113,.35)' : 'rgba(251,191,36,.3)'; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]); }
+  if (actifs.has('mer') && m) { // vagues : aire violette
+    ctx.beginPath(); let go = false, xd = null, xf = null;
+    pts.forEach(([x], k) => { const v = hs[k]; if (v == null) return; const y = Y(v, hmax); if (!go) { ctx.moveTo(x, bas); xd = x; } ctx.lineTo(x, y); go = true; xf = x; });
+    if (go) { ctx.lineTo(xf, bas); ctx.closePath(); ctx.fillStyle = 'rgba(167,139,250,.28)'; ctx.fill(); }
+    trace(hs, hmax, '#a78bfa', 1.6);
+  }
+  if (actifs.has('vent')) { trace(pts.map(([, i]) => w.wind_gusts_10m[i]), vmax, 'rgba(226,232,240,.7)', 1, [3, 3]); trace(pts.map(([, i]) => w.wind_speed_10m[i]), vmax, '#38bdf8', 2); }
+  // valeurs à l'instant choisi (curseur central)
+  const T = idx + (tFrac || 0), a = Math.floor(T), fa = T - a, val = (arr, k) => arr[k] == null ? null : arr[k] + ((arr[k + 1] ?? arr[k]) - arr[k]) * fa;
+  const parts = [];
+  if (actifs.has('vent')) { const v = val(w.wind_speed_10m, a), g = val(w.wind_gusts_10m, a); if (v != null) parts.push(`<i style="color:#38bdf8">vent ${f2(v)} kn</i><i>raf. ${f2(g)}</i>`); }
+  if (actifs.has('mer') && m) { const k = im[temps[a]]; if (k != null) { const h = val(m.hourly.wave_height, k); if (h != null) parts.push(`<i style="color:#a78bfa">vagues ${f(h, 1)} m</i>`); } }
+  leg.innerHTML = parts.join('');
+}
+const f2 = v => v == null ? '–' : Math.round(v);
+addEventListener('resize', () => dessinerMeteogramme());
+
 // ---------- Affichage ----------
 // Modèle météo utilisé à cette heure (vent, pluie, température)
 function etiquetteHeure(){
@@ -699,6 +740,7 @@ function dessiner(){
   lignes.push(`<div style="opacity:.6;font-size:11px">Ar Mor v${APP_V}</div>`);
   $('leg').innerHTML = lignes.join('') || 'Aucune couche active';
   if (typeof dessinerMolette === 'function') dessinerMolette();
+  dessinerMeteogramme();
 }
 
 // ---------- Marée ----------
@@ -835,7 +877,7 @@ function majBulleHeure(){
         $('tlabel').innerHTML = etiquetteHeure();
       }
       majVentDoux();
-      majBaro(); dessinerMaree(temps[idx]); majBulleHeure();
+      majBaro(); dessinerMaree(temps[idx]); majBulleHeure(); dessinerMeteogramme();
       const now = performance.now(); if (now - tCour > 80) { tCour = now; dessinerCourants(); dessinerPluie(); majFond(); }
       clearTimeout(tRed); if (!finScroll) tRed = setTimeout(calerFrise, 300);
     });
@@ -864,7 +906,7 @@ function replier(on){ document.querySelector('.bot').classList.toggle('replie', 
   try { localStorage.setItem('bandeauReplie', on ? '1' : '0'); } catch(e){}
   if (typeof majGraticule === 'function') setTimeout(majGraticule, 50); }
 $('btnReplier').onclick = () => replier(true);
-$('btnDeplier').onclick = e => { e.stopPropagation(); replier(false); majFrise(true); };
+$('btnDeplier').onclick = e => { e.stopPropagation(); replier(false); majFrise(true); setTimeout(dessinerMeteogramme, 60); };
 $('molNow').onclick = e => { e.stopPropagation(); idx = iNow; tFrac = 0; majFrise(true); dessiner(); dessinerMolette(); };
 // ---------- Molette (bandeau replié) : un cylindre vu de face qu'on fait tourner du doigt pour avancer dans le temps ----------
 const MOL_H = 6;                                   // heures visibles de chaque côté du centre (un quart de tour)
