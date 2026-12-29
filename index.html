@@ -302,7 +302,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.14.3';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.14.4';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 let planNom = 'Plan OpenStreetMap'; try { const n = localStorage.getItem('plan'); if (n && PLANS[n]) planNom = n; } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[PLANS[planNom], prof, bali]}).setView(spot.centre, spot.zoom);
@@ -818,12 +818,12 @@ function majBulleHeure(){
 }
 // Glisser la règle d'un doigt : l'heure sous le curseur central devient l'heure affichée.
 // Entre deux graduations, le vent et le courant sont interpolés : le passage d'une heure à l'autre est continu.
-{ let rafS = null, tRed = null, tCour = 0, calage = false;
+{ let rafS = null, tRed = null, tCour = 0, calage = false, doigt = false; const finScroll = 'onscrollend' in window;
   $('frise').addEventListener('scroll', () => {
     if (rafS) return;
     rafS = requestAnimationFrame(() => { rafS = null;
       const fr = $('frise'), cx = b => b.offsetLeft - fr.offsetLeft + b.offsetWidth / 2;
-      if (calage) { clearTimeout(tRed); tRed = setTimeout(() => { calage = false; }, 250); return; }   // défilement de calage : rien à recalculer
+      if (calage) { if (!finScroll) { clearTimeout(tRed); tRed = setTimeout(() => { calage = false; }, 300); } return; }   // défilement de calage : rien à recalculer
       const c = fr.scrollLeft + fr.clientWidth / 2, bs = [...fr.querySelectorAll('button')];
       let i = 0; while (i < bs.length - 1 && cx(bs[i + 1]) <= c) i++;
       const b0 = bs[i], b1 = bs[i + 1]; if (!b0) return;
@@ -837,7 +837,13 @@ function majBulleHeure(){
       majVentDoux();
       majBaro(); dessinerMaree(temps[idx]); majBulleHeure();
       const now = performance.now(); if (now - tCour > 80) { tCour = now; dessinerCourants(); dessinerPluie(); majFond(); }
-      clearTimeout(tRed); tRed = setTimeout(() => {   // au repos : calage sur le trait de 10 min le plus proche
+      clearTimeout(tRed); if (!finScroll) tRed = setTimeout(calerFrise, 300);
+    });
+  }, {passive:true});
+  // au repos : calage sur le trait de 10 min le plus proche (à la vraie fin du défilement, élan compris)
+  function calerFrise(){
+        const fr = $('frise'), cx = b => b.offsetLeft - fr.offsetLeft + b.offsetWidth / 2;
+        if (calage || doigt) return;
         const T = Math.max(iNow, Math.min(temps.length - 1, Math.round((idx + tFrac) * 6) / 6));
         idx = Math.min(temps.length - 1, Math.floor(T + 1e-6)); tFrac = T - idx < 0.001 ? 0 : T - idx;
         const b0 = fr.querySelector(`button[data-i="${idx}"]`), b1 = fr.querySelector(`button[data-i="${idx + 1}"]`);
@@ -845,9 +851,11 @@ function majBulleHeure(){
           if (Math.abs(fr.scrollLeft - cible) > 1) { calage = true; fr.scrollTo({left: cible, behavior: 'smooth'}); } }
         majFrise(false); $('tlabel').innerHTML = etiquetteHeure();
         tempsSeul = true; dessiner(); tempsSeul = false; dessinerCourants(); dessinerPluie(); majFond();
-      }, 160);
-    });
-  }, {passive:true});
+  }
+  const fr0 = $('frise');
+  fr0.addEventListener('scrollend', () => { if (calage) { calage = false; return; } calerFrise(); });
+  fr0.addEventListener('touchstart', () => { doigt = true; clearTimeout(tRed); }, {passive:true});
+  fr0.addEventListener('touchend', () => { doigt = false; if (!finScroll) { clearTimeout(tRed); tRed = setTimeout(calerFrise, 300); } }, {passive:true});
 }
 $('btnNow').onclick = () => { idx = iNow; tFrac = 0; majFrise(true); dessiner(); };
 // Bandeau repliable : une pastille avec l'heure affichée permet de le rouvrir
