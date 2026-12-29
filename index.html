@@ -49,7 +49,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .bulleH{position:absolute;bottom:calc(100% + 10px);transform:translateX(-50%);background:var(--acc);color:#0b1626;font:800 15px Inter,system-ui;padding:5px 10px;border-radius:10px;white-space:nowrap;pointer-events:none;box-shadow:0 6px 16px #0006;z-index:5}
 .bulleH::after{content:'';position:absolute;left:50%;top:100%;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--acc)}
 .bulleH[hidden]{display:none}
-.frisebox::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:46px;transform:translateX(-50%);background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.45);border-radius:12px;pointer-events:none}
+.frisebox::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:2px;transform:translateX(-50%);background:var(--acc);box-shadow:0 0 0 1px rgba(11,22,38,.35);border-radius:1px;pointer-events:none;z-index:3}
 .frisebox::after{content:'';position:absolute;left:50%;top:-5px;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--acc);pointer-events:none}
 .frise{display:flex;align-items:flex-end;overflow-x:auto;padding:4px calc(50% - 20px) 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
@@ -303,7 +303,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.16.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.16.1';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 let planNom = 'Plan OpenStreetMap'; try { const n = localStorage.getItem('plan'); if (n && PLANS[n]) planNom = n; } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[PLANS[planNom], prof, bali]}).setView(spot.centre, spot.zoom);
@@ -870,7 +870,7 @@ $('frise').addEventListener('click', e => { const b = e.target.closest('button')
 // Bulle des minutes au-dessus du doigt / du pointeur tant que la règle est maintenue
 let doigtX = null;
 function majBulleHeure(){
-  const b = $('bulleH'); if (doigtX === null || !temps.length) { b.hidden = true; return; }
+  const b = $('bulleH'); b.hidden = true; return;   // bulle retirée : l'heure se lit en haut du bandeau et sur la ligne du curseur
   const d = new Date(new Date(temps[idx]).getTime() + tFrac * 3600e3);
   b.textContent = `${jours[d.getDay()]} ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')}`;
   const r = $('frise').parentElement.getBoundingClientRect(); b.style.left = Math.max(40, Math.min(r.width - 40, doigtX - r.left)) + 'px'; b.hidden = false;
