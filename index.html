@@ -50,14 +50,15 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 .bulleH[hidden]{display:none}
 .frisebox::before{content:'';position:absolute;left:50%;top:0;bottom:0;width:46px;transform:translateX(-50%);background:rgba(56,189,248,.16);border:1px solid rgba(56,189,248,.45);border-radius:12px;pointer-events:none}
 .frisebox::after{content:'';position:absolute;left:50%;top:-5px;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--acc);pointer-events:none}
-.frise{display:flex;align-items:flex-end;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px calc(50% - 20px) 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+.frise{display:flex;align-items:flex-end;overflow-x:auto;padding:4px calc(50% - 20px) 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch;
   -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
 .frise::-webkit-scrollbar{display:none}
 .frise .j{flex:none;align-self:stretch;display:flex;align-items:flex-start;padding:0 4px;font:800 10px Inter,system-ui;color:var(--acc);text-transform:capitalize;border-left:1px solid rgba(56,189,248,.5);white-space:nowrap}
 .frise button{flex:none;scroll-snap-align:center;width:40px;height:44px;border:0;background:none;color:#94a3b8;font:600 12px Inter,system-ui;cursor:pointer;font-variant-numeric:tabular-nums;
   display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;padding:0 0 4px;transition:color .15s,font-size .15s}
 .frise button::before{content:'';width:2px;height:10px;border-radius:1px;background:#475569}
-.frise button.nuit{background:linear-gradient(transparent 55%,rgba(2,6,23,.5) 55%)}
+.frise button{background:repeating-linear-gradient(90deg,#475569 0 1px,transparent 1px 6.667px) 0 100%/100% 5px no-repeat!important}
+.frise button.nuit{background:repeating-linear-gradient(90deg,#475569 0 1px,transparent 1px 6.667px) 0 100%/100% 5px no-repeat,linear-gradient(transparent 55%,rgba(2,6,23,.5) 55%)!important}
 .frise button.mnt::before,.frise button.mnt.on::before{background:#fbbf24;height:14px}.frise button.mnt.on::before{height:16px}
 .frise button.on{color:#fff;font-size:15px;font-weight:800}.frise button.on::before{background:var(--acc);height:16px}
 .maint{border:1px solid var(--line);background:none;color:#e2e8f0;border-radius:10px;padding:4px 9px;font:600 12px Inter,system-ui;cursor:pointer}
@@ -301,7 +302,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.14.2';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.14.3';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 let planNom = 'Plan OpenStreetMap'; try { const n = localStorage.getItem('plan'); if (n && PLANS[n]) planNom = n; } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[PLANS[planNom], prof, bali]}).setView(spot.centre, spot.zoom);
@@ -604,6 +605,10 @@ const ech = t => t ? `<small style="display:block;margin:-2px 0 4px 23px;opacity
 
 // ---------- Affichage ----------
 // Modèle météo utilisé à cette heure (vent, pluie, température)
+function etiquetteHeure(){
+  const d = new Date(new Date(temps[idx]).getTime() + (tFrac || 0) * 3600e3);
+  return `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h${String(d.getMinutes()).padStart(2, '0')} ${etiquetteModele(idx)}`;
+}
 function etiquetteModele(i){
   const t = temps[i], src = meteo[0] && meteo[0].hourly.src && meteo[0].hourly.src[i], F = (zone && zone.fins) || {};
   const tag = (txt, col) => `<small style="font-weight:600;color:${col}">· ${txt}</small>`;
@@ -617,7 +622,7 @@ function dessiner(){
   calque.clearLayers();
   if (!temps.length) return;
   const t = temps[idx], d = new Date(t);
-  $('tlabel').innerHTML = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h ${etiquetteModele(idx)}`;
+  $('tlabel').innerHTML = etiquetteHeure();
 
   // Une pastille compacte par point ; les détails s'ouvrent au toucher.
   // Les points qui tombent dans la même maille de modèle (mêmes valeurs) ne sont affichés qu'une fois.
@@ -786,7 +791,7 @@ $('modes').addEventListener('click', e => {
   dessiner();
   if (m === 'cour' && actifs.has('cour')) Promise.all([chargerMarc(), chargerAtlas()]).then(dessiner);
 });
-$('frise').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; majFrise(true); dessiner(); });
+$('frise').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; idx = +b.dataset.i; tFrac = 0; majFrise(true); dessiner(); });
 // Bulle des minutes au-dessus du doigt / du pointeur tant que la règle est maintenue
 let doigtX = null;
 function majBulleHeure(){
@@ -806,19 +811,20 @@ function majBulleHeure(){
 // Sur ordinateur : molette et glisser à la souris sur la règle
 { const fr = $('frise'); let x0 = null, s0 = 0, bouge = false;
   fr.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); fr.scrollLeft += e.deltaY; } }, {passive:false});
-  fr.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; x0 = e.clientX; s0 = fr.scrollLeft; bouge = false; fr.style.scrollSnapType = 'none'; });
+  fr.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') return; x0 = e.clientX; s0 = fr.scrollLeft; bouge = false; });
   window.addEventListener('pointermove', e => { if (x0 === null) return; if (Math.abs(e.clientX - x0) > 3) bouge = true; fr.scrollLeft = s0 - (e.clientX - x0); });
-  window.addEventListener('pointerup', () => { if (x0 === null) return; x0 = null; fr.style.scrollSnapType = ''; majFrise(true); });
+  window.addEventListener('pointerup', () => { if (x0 === null) return; x0 = null; });
   fr.addEventListener('click', e => { if (bouge) { e.stopPropagation(); bouge = false; } }, true);
 }
 // Glisser la règle d'un doigt : l'heure sous le curseur central devient l'heure affichée.
 // Entre deux graduations, le vent et le courant sont interpolés : le passage d'une heure à l'autre est continu.
-{ let rafS = null, tRed = null, tCour = 0;
+{ let rafS = null, tRed = null, tCour = 0, calage = false;
   $('frise').addEventListener('scroll', () => {
     if (rafS) return;
     rafS = requestAnimationFrame(() => { rafS = null;
-      const fr = $('frise'), c = fr.scrollLeft + fr.clientWidth / 2, bs = [...fr.querySelectorAll('button')];
-      const cx = b => b.offsetLeft - fr.offsetLeft + b.offsetWidth / 2;
+      const fr = $('frise'), cx = b => b.offsetLeft - fr.offsetLeft + b.offsetWidth / 2;
+      if (calage) { clearTimeout(tRed); tRed = setTimeout(() => { calage = false; }, 250); return; }   // défilement de calage : rien à recalculer
+      const c = fr.scrollLeft + fr.clientWidth / 2, bs = [...fr.querySelectorAll('button')];
       let i = 0; while (i < bs.length - 1 && cx(bs[i + 1]) <= c) i++;
       const b0 = bs[i], b1 = bs[i + 1]; if (!b0) return;
       const f = b1 && c > cx(b0) ? Math.min(1, (c - cx(b0)) / (cx(b1) - cx(b0))) : 0;
@@ -826,16 +832,24 @@ function majBulleHeure(){
       idx = n0; tFrac = f < 0.02 ? 0 : f > 0.98 ? 0 : f; if (f > 0.98 && b1) { idx = +b1.dataset.i; }
       if (change || f > 0.98) {
         majFrise(false);
-        const d = new Date(temps[idx]); $('tlabel').innerHTML = `${jours[d.getDay()]} ${d.getDate()}/${d.getMonth()+1} – ${d.getHours()}h ${etiquetteModele(idx)}`;
+        $('tlabel').innerHTML = etiquetteHeure();
       }
       majVentDoux();
       majBaro(); dessinerMaree(temps[idx]); majBulleHeure();
       const now = performance.now(); if (now - tCour > 80) { tCour = now; dessinerCourants(); dessinerPluie(); majFond(); }
-      clearTimeout(tRed); tRed = setTimeout(() => { tFrac = 0; tempsSeul = true; dessiner(); tempsSeul = false; }, 160);   // au repos : tout redessiné à l'heure pile
+      clearTimeout(tRed); tRed = setTimeout(() => {   // au repos : calage sur le trait de 10 min le plus proche
+        const T = Math.max(iNow, Math.min(temps.length - 1, Math.round((idx + tFrac) * 6) / 6));
+        idx = Math.min(temps.length - 1, Math.floor(T + 1e-6)); tFrac = T - idx < 0.001 ? 0 : T - idx;
+        const b0 = fr.querySelector(`button[data-i="${idx}"]`), b1 = fr.querySelector(`button[data-i="${idx + 1}"]`);
+        if (b0) { const x = cx(b0) + (b1 ? tFrac * (cx(b1) - cx(b0)) : 0), cible = x - fr.clientWidth / 2;
+          if (Math.abs(fr.scrollLeft - cible) > 1) { calage = true; fr.scrollTo({left: cible, behavior: 'smooth'}); } }
+        majFrise(false); $('tlabel').innerHTML = etiquetteHeure();
+        tempsSeul = true; dessiner(); tempsSeul = false; dessinerCourants(); dessinerPluie(); majFond();
+      }, 160);
     });
   }, {passive:true});
 }
-$('btnNow').onclick = () => { idx = iNow; majFrise(true); dessiner(); };
+$('btnNow').onclick = () => { idx = iNow; tFrac = 0; majFrise(true); dessiner(); };
 // Bandeau repliable : une pastille avec l'heure affichée permet de le rouvrir
 function replier(on){ document.querySelector('.bot').classList.toggle('replie', on); $('molette').hidden = !on;
   if (on) dessinerMolette();
