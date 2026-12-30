@@ -111,8 +111,9 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 #panel .note{font-size:12px;color:#5a6b7d;margin:6px 0 0}
 /* Calques : au-dessus des barres et dans le même style */
 .grp button{padding:8px 11px}.grp button svg{width:20px;height:20px}
-.cadran{width:66px;height:66px;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 20px #0005;cursor:pointer;display:grid;place-items:center}
-.cadran svg{width:62px;height:62px;overflow:visible}
+.cadran{width:52px;height:52px;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--glass);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 6px 20px #0005;cursor:pointer;display:grid;place-items:center}
+.cadran svg{width:50px;height:50px;overflow:visible}
+.top{flex-direction:column;align-items:flex-start}.cadrans{display:flex;gap:6px;pointer-events:none}.cadrans>*{pointer-events:auto}
 #avert{position:fixed;inset:0;z-index:1300;background:#0b1626e6;display:grid;place-items:center;padding:16px}#avert[hidden]{display:none}
 #avert .boite{max-width:460px;background:#0f2133;border:1px solid var(--line);border-radius:18px;padding:20px;color:#e2e8f0;font:15px/1.5 Inter,system-ui;box-shadow:0 10px 40px #000a}
 #avert h2{margin:0 0 10px;font-size:19px;color:#fff}#avert p{margin:0 0 10px}#avert .btn{width:100%;min-height:48px;margin-top:6px;font-size:16px}
@@ -192,6 +193,10 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 #infoPanel .reg .t{font-size:11px;color:#94a3b8;text-align:center}
 #modes{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .lienleg{background:none;border:1px solid var(--line);color:#e2e8f0;border-radius:8px;padding:5px 10px;font:600 12px Inter,system-ui;cursor:pointer;margin-top:4px}
+/* Menu Outils */
+.outil[data-outil]{display:none;width:42px;height:42px;right:calc(max(10px,env(safe-area-inset-right)) + 2px)}.outils-ouverts .outil[data-outil]{display:grid}
+#btnOutils .pastille{position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:#fbbf24;display:none}#btnOutils.actif .pastille{display:block}
+.outils-ouverts #btnOutils{background:var(--acc);color:#0b1626}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -199,12 +204,13 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 <div id="map"></div>
 
 <button class="gps" id="btnGps" aria-label="Ma position"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg></button>
-<button class="outil" id="btnMesure" aria-label="Mesurer une distance" title="Mesurer une distance et un cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17 17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
+<button class="outil" id="btnOutils" aria-label="Outils" title="Outils : mesure, mode quart, bateaux AIS, coordonnées, favoris"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><i class="pastille"></i></button>
+<button class="outil" id="btnMesure" data-outil style="top:calc(max(8px,env(safe-area-inset-top)) + 162px)" aria-label="Mesurer une distance" title="Mesurer une distance et un cap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17 17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/></svg></button>
 <div id="mesurePanel" hidden><span id="mesureTxt">Touche la carte pour poser des points</span><button id="mesureAnnul" title="Retirer le dernier point">↶</button><button id="mesureFin" title="Terminer">✕</button></div>
-<button class="outil" id="btnQuart" style="top:calc(max(8px,env(safe-area-inset-top)) + 162px)" aria-label="Mode quart" title="Mode quart : écran noir, infos essentielles, écran toujours allumé"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
-<button class="outil" id="btnAis" style="top:calc(max(8px,env(safe-area-inset-top)) + 216px)" aria-label="Bateaux autour (AIS)" title="Bateaux autour : ouvre MarineTraffic sur cette zone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15h18l-2.5 4.5h-13z"/><path d="M12 3v12M12 4l6 9h-6"/><path d="M12 6l-4 7h4"/></svg></button>
-<button class="outil" id="btnGrille" style="top:calc(max(8px,env(safe-area-inset-top)) + 270px)" aria-label="Coordonnées et quadrillage" title="Afficher / masquer les coordonnées et le quadrillage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v18M16 3v18M3 8h18M3 16h18"/></svg></button>
-<button class="outil" id="btnFav" style="top:calc(max(8px,env(safe-area-inset-top)) + 324px)" aria-label="Zones favorites" title="Zones favorites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
+<button class="outil" id="btnQuart" data-outil style="top:calc(max(8px,env(safe-area-inset-top)) + 216px)" aria-label="Mode quart" title="Mode quart : écran noir, infos essentielles, écran toujours allumé"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg></button>
+<button class="outil" id="btnAis" data-outil style="top:calc(max(8px,env(safe-area-inset-top)) + 270px)" aria-label="Bateaux autour (AIS)" title="Bateaux autour : ouvre MarineTraffic sur cette zone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 15h18l-2.5 4.5h-13z"/><path d="M12 3v12M12 4l6 9h-6"/><path d="M12 6l-4 7h4"/></svg></button>
+<button class="outil" id="btnGrille" data-outil style="top:calc(max(8px,env(safe-area-inset-top)) + 324px)" aria-label="Coordonnées et quadrillage" title="Afficher / masquer les coordonnées et le quadrillage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v18M16 3v18M3 8h18M3 16h18"/></svg></button>
+<button class="outil" id="btnFav" data-outil style="top:calc(max(8px,env(safe-area-inset-top)) + 378px)" aria-label="Zones favorites" title="Zones favorites"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
 <div id="favPanel" hidden><div class="favtitre">Zones favorites</div><div id="favListe"></div>
   <div class="favajout"><input id="favNom" type="search" name="zone-libelle-carte" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" data-lpignore="true" data-form-type="other" enterkeyhint="done" placeholder="Ex. Crouesty, Glénan…" maxlength="30"><button id="favAjout">＋</button></div>
   <small>★ = vue affichée à l'ouverture (sinon : la dernière vue).</small><button id="favFermer" class="favfermer">Fermer</button></div>
@@ -218,9 +224,9 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
     <button data-m="pluie" id="bPluie" aria-label="Pluie"></button>
     <button data-m="temp" id="bTemp" aria-label="Température"></button>
   </div>
-  <button class="cadran" id="baro" aria-label="Pression atmosphérique"></button>
+  <div class="cadrans"><button class="cadran" id="baro" aria-label="Pression atmosphérique"></button>
   <button class="cadran" id="maree" aria-label="Marée" hidden></button>
-  <button class="cadran" id="rose" aria-label="Boussole"></button>
+  <button class="cadran" id="rose" aria-label="Boussole"></button></div>
 </div>
 
 <div class="bot">
@@ -318,7 +324,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.17.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.18.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 let planNom = 'Plan OpenStreetMap'; try { const n = localStorage.getItem('plan'); if (n && PLANS[n]) planNom = n; } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[PLANS[planNom], prof, bali]}).setView(spot.centre, spot.zoom);
@@ -1577,6 +1583,10 @@ function basculerMesure(on){
   $('btnMesure').classList.toggle('on', !!on); $('mesurePanel').hidden = !on; map.getContainer().style.cursor = on ? 'crosshair' : '';
   map.closePopup(); dessinerMesure();
 }
+// Menu Outils : déplie / replie les outils ; un point jaune signale un outil actif (mesure, quadrillage)
+function majOutils(){ $('btnOutils').classList.toggle('actif', !!outilMesure || !$('graticule').hidden); }
+$('btnOutils').onclick = () => { document.body.classList.toggle('outils-ouverts'); majOutils(); };
+document.querySelectorAll('[data-outil]').forEach(b => b.addEventListener('click', () => { setTimeout(() => { document.body.classList.remove('outils-ouverts'); majOutils(); }, 0); }));
 $('btnMesure').onclick = () => basculerMesure(!outilMesure);
 // ---------- Zones favorites : vues enregistrées, l'une peut être la vue de démarrage ----------
 const favoris = () => { try { return JSON.parse(localStorage.getItem('favoris')) || []; } catch(e) { return []; } };
