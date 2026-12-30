@@ -179,6 +179,19 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 #graticule{position:fixed;inset:0;z-index:900;pointer-events:none;font:700 10px Inter,system-ui;color:#0b1626}
 #graticule span{position:absolute;left:0;top:0;will-change:transform;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
 #graticule i{position:absolute;will-change:transform;background:#0b1626}#graticule b{position:absolute;left:0;top:0;will-change:transform;background:rgba(11,22,38,.22)}#graticule[hidden]{display:none}
+/* Fiches (échelles, réglages) */
+#infoPanel{position:fixed;inset:0;z-index:1250;display:grid;place-items:center;padding:12px}#infoPanel[hidden]{display:none}
+#infoPanel .fond{position:absolute;inset:0;background:#0b1626d9;backdrop-filter:blur(4px)}
+#infoPanel .carte{position:relative;width:min(560px,96vw);max-height:90vh;overflow:auto;background:#0f2133;border:1px solid var(--line);border-radius:16px;padding:14px;color:#e2e8f0;font:13px/1.4 Inter,system-ui}
+#infoPanel h3{margin:0 0 4px;color:#fff;font-size:17px}#infoPanel p{margin:4px 0 10px;color:#94a3b8}
+#infoPanel .ech{display:grid;grid-template-columns:34px 64px 1fr;gap:2px 8px;align-items:center}
+#infoPanel .ech>div{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.07)}#infoPanel .ech .n{font:800 16px Inter;color:#fff;text-align:center;border-radius:8px;padding:4px 0}
+#infoPanel .ech .ici{outline:2px solid #fbbf24;outline-offset:1px}#infoPanel .ech b{color:#fff}
+#infoPanel button{margin-top:12px;width:100%;min-height:44px;border:0;border-radius:12px;background:var(--acc);color:#0b1626;font:700 15px Inter,system-ui;cursor:pointer}
+#infoPanel .reg{display:grid;grid-template-columns:1fr 84px 84px;gap:8px;align-items:center;margin-top:6px}#infoPanel .reg input{width:100%;background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:8px;color:#fff;padding:8px;font:16px Inter,system-ui}
+#infoPanel .reg .t{font-size:11px;color:#94a3b8;text-align:center}
+#modes{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.lienleg{background:none;border:1px solid var(--line);color:#e2e8f0;border-radius:8px;padding:5px 10px;font:600 12px Inter,system-ui;cursor:pointer;margin-top:4px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -229,6 +242,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
   <p>Chaque chef de bord reste seul responsable de ses décisions et de sa sécurité.</p>
   <button class="btn" id="okAvert">J'ai compris et j'accepte</button>
 </div></div>
+<div id="infoPanel" hidden><div class="fond"></div><div class="carte"><div id="infoTxt"></div><button id="infoFin">Fermer</button></div></div>
 <div id="grandBaro" hidden><div class="fond"></div><div class="carte" id="baroBig"></div></div>
 <div id="grandeRose" hidden><div class="fond"></div><div id="roseBig"></div><p id="roseInfo">Toucher pour fermer</p></div>
 <div id="panel">
@@ -249,7 +263,8 @@ const SPOTS = [
   {id:'crouesty', nom:'Crouesty', centre:[47.52,-2.92], zoom:11, shom:'PORT-NAVALO', shomNom:'Port-Navalo (à 1,5 M du Crouesty)'}
 ];
 // Seuils (Fantasia 27) : [orange dès, rouge dès]
-const SEUILS = {vent:[15,22], vague:[1,2], cour:[1.5,3]};
+const SEUILS = {vent:[15,22], vague:[1,2], cour:[1.5,3]};   // valeurs par défaut (Fantasia 27), modifiables dans « Seuils du bateau »
+try { const sv = JSON.parse(localStorage.getItem('seuils')); if (sv) for (const k of ['vent', 'vague', 'cour']) if (Array.isArray(sv[k]) && sv[k].length === 2 && sv[k].every(Number.isFinite)) SEUILS[k] = sv[k]; } catch(e){}
 
 // ---------- Carte ----------
 const shomTile = (layer, zmax = 15, opts = {}) => L.tileLayer(
@@ -303,7 +318,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.16.2';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.17.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 let planNom = 'Plan OpenStreetMap'; try { const n = localStorage.getItem('plan'); if (n && PLANS[n]) planNom = n; } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[PLANS[planNom], prof, bali]}).setView(spot.centre, spot.zoom);
@@ -774,6 +789,7 @@ function dessiner(){
   if (actifs.has('temp')) lignes.push(`<div><span class="tag">${ICO.temp(blanc)}Air</span>température à 2 m en °C</div>`);
   lignes.push(`<div class="pal"><span><i style="background:var(--calm)"></i>faible</span><span><i style="background:var(--ok)"></i>ok</span><span><i style="background:var(--warn)"></i>attention</span><span><i style="background:var(--bad)"></i>fort</span></div>`);
   if (actifs.has('cour') && marcErreur) lignes.push(`<div style="color:#fca5a5">${marcErreur}</div>`);
+  lignes.push(`<div><button class="lienleg" id="btnSeuils">Seuils du bateau…</button> <small style="opacity:.7">appui long sur une icône : son échelle</small></div>`);
   lignes.push(`<div style="opacity:.6;font-size:11px">Ar Mor v${APP_V}</div>`);
   $('leg').innerHTML = lignes.join('') || 'Aucune couche active';
   if (typeof dessinerMolette === 'function') dessinerMolette();
@@ -861,7 +877,52 @@ function ouvrirMaree(){
 // ---------- Événements ----------
 $('bVent').insertAdjacentHTML('afterbegin', ICO.vent(45, 'currentColor')); $('bCour').insertAdjacentHTML('afterbegin', ICO.cour(45, 'currentColor')); $('bMer').insertAdjacentHTML('afterbegin', ICO.mer('currentColor')); $('bPluie').insertAdjacentHTML('afterbegin', ICO.pluie('currentColor')); $('bTemp').insertAdjacentHTML('afterbegin', ICO.temp('currentColor'));
 [...$('modes').children].forEach(x => x.classList.toggle('on', actifs.has(x.dataset.m)));
+// ---------- Fiches : appui long sur une icône = son échelle ; réglage des seuils ----------
+const ECH_BF = [[0,'<1','calme','Mer comme un miroir.'],[1,'1–3','très légère brise','Quelques rides, sans écume.'],[2,'4–6','légère brise','Vaguelettes, crêtes d\'aspect vitreux.'],[3,'7–10','petite brise','Très petites vagues, quelques crêtes déferlent.'],
+  [4,'11–16','jolie brise','Petites vagues qui s\'allongent, moutons nombreux.'],[5,'17–21','bonne brise','Vagues modérées, moutons partout, quelques embruns.'],[6,'22–27','vent frais','Lames, crêtes d\'écume blanche étendues, embruns.'],
+  [7,'28–33','grand frais','La mer grossit, l\'écume s\'étire en traînées.'],[8,'34–40','coup de vent','Lames assez hautes, tourbillons d\'écume arrachés aux crêtes.'],[9,'41–47','fort coup de vent','Grosses lames, déferlement, embruns qui gênent la vue.'],
+  [10,'48–55','tempête','Très grosses lames, mer blanche d\'écume.'],[11,'56–63','violente tempête','Lames exceptionnellement hautes, visibilité réduite.'],[12,'≥64','ouragan','Air plein d\'écume et d\'embruns, mer entièrement blanche.']];
+const ECH_DG = [[0,'0','calme','Pas de vagues.'],[1,'0–0,1','ridée','Rides à la surface.'],[2,'0,1–0,5','belle','Vaguelettes.'],[3,'0,5–1,25','peu agitée','Petites vagues, navigation agréable.'],[4,'1,25–2,5','agitée','Le bateau bouge nettement, embruns.'],
+  [5,'2,5–4','forte','Vagues fortes : navigation dure pour un petit voilier.'],[6,'4–6','très forte','Grosse mer : à éviter pour un voilier de 8 m.'],[7,'6–9','grosse','Mer dangereuse.'],[8,'9–14','très grosse','Mer de tempête.'],[9,'>14','énorme','Exceptionnel.']];
+const ECH_PL = [['< 0,1','pas de pluie',''],['0,1–2,5','pluie faible','Bruine ou petite pluie.'],['2,5–7,6','pluie modérée','Visibilité un peu réduite.'],['7,6–50','pluie forte','Averses : visibilité réduite, souvent sous grain (rafales).'],['> 50','pluie violente','Orages, grains violents.']];
+const ECH_CO = [['< 0,5 nd','courant faible','Peu d\'effet sur la route.'],['0,5–1,5 nd','courant modéré','À compter dans la route et l\'heure d\'arrivée.'],['1,5–3 nd','courant fort','Décisif pour un voilier : passer avec le courant.'],['> 3 nd','courant très fort','Passages (raz, goulets) : attendre l\'étale ou le courant portant.']];
+function valeurIci(k){ const c = map.getCenter(); if (!zone) return null;
+  const w = plusProche(zone.vent, [c.lat, c.lng]).hourly, m = zone.mer && zone.mer.length ? plusProche(zone.mer, [c.lat, c.lng]).hourly : null;
+  if (k === 'vent') return w.wind_speed_10m[idx]; if (k === 'mer') return m ? m.wave_height[m.time.indexOf(temps[idx])] : null; if (k === 'pluie') return w.precipitation[idx]; return null; }
+function couleurBf(f){ const kn = [0,1,4,7,11,17,22,28,34,41,48,56,64][f]; return COUL_V(kn + 0.5); }
+function ouvrirFiche(html){ $('infoTxt').innerHTML = html; $('infoPanel').hidden = false; }
+$('infoFin').onclick = () => { $('infoPanel').hidden = true; }; $('infoPanel').querySelector('.fond').onclick = () => { $('infoPanel').hidden = true; };
+function ficheEchelle(k){
+  const v = valeurIci(k);
+  if (k === 'vent') { const ici = v == null ? -1 : BF.findIndex(([m]) => v < m);
+    return ouvrirFiche(`<h3>Échelle de Beaufort</h3><p>Force du vent et aspect de la mer. Couleurs selon tes seuils (${SEUILS.vent[0]} / ${SEUILS.vent[1]} kn)${v != null ? ` · ici : <b>${f(v)} kn, force ${ici}</b>` : ''}.</p><div class="ech">` +
+      ECH_BF.map(([n, kn, nom, mer]) => `<div class="n ${n === ici ? 'ici' : ''}" style="background:${couleurBf(n)}">${n}</div><div>${kn} kn</div><div><b>${nom}</b> · ${mer}</div>`).join('') + '</div>'); }
+  if (k === 'mer') { const ici = v == null ? -1 : MER.findIndex(([m]) => v < m);
+    return ouvrirFiche(`<h3>Échelle de Douglas (état de la mer)</h3><p>Hauteur des vagues (significative). Celle des bulletins météo marine${v != null ? ` · ici : <b>${f(v, 1)} m, ${MER[ici][1]}</b>` : ''}.</p><div class="ech">` +
+      ECH_DG.map(([n, h, nom, txt]) => `<div class="n ${n === ici ? 'ici' : ''}" style="background:${couleur(n < 3 ? 0 : n < 5 ? SEUILS.vague[0] * 0.6 : n < 6 ? SEUILS.vague[0] : SEUILS.vague[1], SEUILS.vague)}">${n}</div><div>${h} m</div><div><b>${nom}</b> · ${txt}</div>`).join('') + '</div><p>Houle : faible (< 2 m), modérée (2–4 m), forte (> 4 m) ; courte (< 8 s), moyenne (8–11 s), longue (> 11 s).</p>'); }
+  if (k === 'pluie') return ouvrirFiche(`<h3>Intensité de la pluie</h3><p>Seuils de l'Organisation météorologique mondiale, en mm/h${v != null ? ` · ici : <b>${f(v, 1)} mm/h</b>` : ''}.</p><div class="ech">` + ECH_PL.map(([mm, nom, txt], i) => `<div class="n" style="background:${['#64748b','#16a34a','#ca8a04','#ea580c','#c026d3'][i]}">${i}</div><div>${mm}</div><div><b>${nom}</b>${txt ? ' · ' + txt : ''}</div>`).join('') + '</div>');
+  if (k === 'cour') return ouvrirFiche(`<h3>Force du courant</h3><p>Repères pratiques (il n'existe pas d'échelle officielle). Couleurs selon tes seuils (${String(SEUILS.cour[0]).replace('.', ',')} / ${SEUILS.cour[1]} nd).</p><div class="ech">` + ECH_CO.map(([vv, nom, txt], i) => `<div class="n" style="background:${couleur([0.2, 1, 2, 3.5][i], SEUILS.cour)}">${i + 1}</div><div>${vv}</div><div><b>${nom}</b> · ${txt}</div>`).join('') + '</div><p>Vent contre courant : mer courte et hachée, même par vent modéré.</p>');
+  if (k === 'temp') return ouvrirFiche(`<h3>Température de l'air</h3><p>Ressenti plus froid avec le vent : compte environ 1 °C de moins par tranche de 5 kn au-delà de 10 kn.</p>`);
+}
+function ficheSeuils(){
+  const L = [['vent', 'Vent (kn)', 1], ['vague', 'Vagues (m)', 0.1], ['cour', 'Courant (nd)', 0.1]];
+  ouvrirFiche(`<h3>Seuils du bateau</h3><p>Ils colorent les pastilles, les flèches et les courbes : vert en dessous de « attention », orange au-delà, rouge au-delà de « fort ».</p>
+    <div class="reg"><div></div><div class="t">attention</div><div class="t">fort</div>${L.map(([k, nom, pas]) => `<div>${nom}</div><input type="number" inputmode="decimal" step="${pas}" min="0" id="s_${k}0" value="${SEUILS[k][0]}"><input type="number" inputmode="decimal" step="${pas}" min="0" id="s_${k}1" value="${SEUILS[k][1]}">`).join('')}</div>
+    <div style="display:flex;gap:8px"><button id="sOk">Enregistrer</button><button id="sDef" style="background:none;border:1px solid var(--line);color:#fff">Valeurs par défaut</button></div>`);
+  $('infoFin').hidden = true;
+  const fini = () => { $('infoFin').hidden = false; $('infoPanel').hidden = true; try { localStorage.setItem('seuils', JSON.stringify({vent: SEUILS.vent, vague: SEUILS.vague, cour: SEUILS.cour})); } catch(e){} dessiner(); };
+  $('sOk').onclick = () => { for (const [k] of L) { const a = parseFloat($('s_' + k + '0').value.replace(',', '.')), b = parseFloat($('s_' + k + '1').value.replace(',', '.')); if (a > 0 && b > a) SEUILS[k] = [a, b]; } fini(); };
+  $('sDef').onclick = () => { SEUILS.vent = [15, 22]; SEUILS.vague = [1, 2]; SEUILS.cour = [1.5, 3]; fini(); };
+}
+$('leg').addEventListener('click', e => { if (e.target.id === 'btnSeuils') ficheSeuils(); });
+// appui long (½ s) sur une icône de couche : sa fiche, sans changer la couche
+let appuiLong = null, longFait = false;
+$('modes').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; longFait = false; clearTimeout(appuiLong);
+  appuiLong = setTimeout(() => { longFait = true; ficheEchelle(b.dataset.m); }, 550); });
+for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) $('modes').addEventListener(ev, () => clearTimeout(appuiLong));
+$('modes').addEventListener('contextmenu', e => e.preventDefault());
 $('modes').addEventListener('click', e => {
+  if (longFait) { longFait = false; e.preventDefault(); return; }
   const b = e.target.closest('button'); if (!b) return;
   const m = b.dataset.m;
   actifs.has(m) ? actifs.delete(m) : actifs.add(m);
