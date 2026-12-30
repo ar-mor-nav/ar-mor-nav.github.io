@@ -184,6 +184,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
 #infoPanel{position:fixed;inset:0;z-index:1250;display:grid;place-items:center;padding:12px}#infoPanel[hidden]{display:none}
 #infoPanel .fond{position:absolute;inset:0;background:#0b1626d9;backdrop-filter:blur(4px)}
 #infoPanel .carte{position:relative;width:min(560px,96vw);max-height:90vh;overflow:auto;background:#0f2133;border:1px solid var(--line);border-radius:16px;padding:14px;color:#e2e8f0;font:13px/1.4 Inter,system-ui}
+#infoPanel #infoX{position:sticky;top:0;float:right;margin:-4px -4px 0 8px;width:40px;height:40px;min-height:0;padding:0;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font:400 26px/1 Inter,system-ui;z-index:2}
 #infoPanel h3{margin:0 0 4px;color:#fff;font-size:17px}#infoPanel p{margin:4px 0 10px;color:#94a3b8}
 #infoPanel .ech{display:grid;grid-template-columns:34px 64px 1fr;gap:2px 8px;align-items:center}
 #infoPanel .ech>div{padding:5px 0;border-bottom:1px solid rgba(255,255,255,.07)}#infoPanel .ech .n{font:800 16px Inter;color:#fff;text-align:center;border-radius:8px;padding:4px 0}
@@ -248,7 +249,7 @@ html,body{margin:0;height:100%;font:15px/1.4 Inter,system-ui,-apple-system,"Sego
   <p>Chaque chef de bord reste seul responsable de ses décisions et de sa sécurité.</p>
   <button class="btn" id="okAvert">J'ai compris et j'accepte</button>
 </div></div>
-<div id="infoPanel" hidden><div class="fond"></div><div class="carte"><div id="infoTxt"></div><button id="infoFin">Fermer</button></div></div>
+<div id="infoPanel" hidden><div class="fond"></div><div class="carte"><button id="infoX" aria-label="Fermer">×</button><div id="infoTxt"></div><button id="infoFin">Fermer</button></div></div>
 <div id="grandBaro" hidden><div class="fond"></div><div class="carte" id="baroBig"></div></div>
 <div id="grandeRose" hidden><div class="fond"></div><div id="roseBig"></div><p id="roseInfo">Toucher pour fermer</p></div>
 <div id="panel">
@@ -324,7 +325,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.18.0';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.18.1';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 let planNom = 'Plan OpenStreetMap'; try { const n = localStorage.getItem('plan'); if (n && PLANS[n]) planNom = n; } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[PLANS[planNom], prof, bali]}).setView(spot.centre, spot.zoom);
@@ -637,6 +638,7 @@ function dessinerMeteogramme(){
   const bandes = [];
   if (actifs.has('vent')) bandes.push('vent');
   if (actifs.has('mer') && m) bandes.push('mer');
+  if (!bandes.length) { cv.hidden = true; return; }   // aucune icône active : pas de diagramme
   bandes.push('pres');
   const HB = 84, Htot = HB * bandes.length;
   if (cv.style.height !== Htot + 'px') cv.style.height = Htot + 'px';
@@ -897,7 +899,7 @@ function valeurIci(k){ const c = map.getCenter(); if (!zone) return null;
   if (k === 'vent') return w.wind_speed_10m[idx]; if (k === 'mer') return m ? m.wave_height[m.time.indexOf(temps[idx])] : null; if (k === 'pluie') return w.precipitation[idx]; return null; }
 function couleurBf(f){ const kn = [0,1,4,7,11,17,22,28,34,41,48,56,64][f]; return COUL_V(kn + 0.5); }
 function ouvrirFiche(html){ $('infoTxt').innerHTML = html; $('infoPanel').hidden = false; }
-$('infoFin').onclick = () => { $('infoPanel').hidden = true; }; $('infoPanel').querySelector('.fond').onclick = () => { $('infoPanel').hidden = true; };
+$('infoFin').onclick = () => { $('infoPanel').hidden = true; }; $('infoX').onclick = () => { $('infoFin').hidden = false; $('infoPanel').hidden = true; }; $('infoPanel').querySelector('.fond').onclick = () => { $('infoPanel').hidden = true; };
 function ficheEchelle(k){
   const v = valeurIci(k);
   if (k === 'vent') { const ici = v == null ? -1 : BF.findIndex(([m]) => v < m);
