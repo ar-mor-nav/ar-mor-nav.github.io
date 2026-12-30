@@ -303,7 +303,7 @@ const topo = shomTile('TOPONYMIE_PYR_PNG_3857_WMTS', 13);
 const osmSea = L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', {maxZoom:18, zIndex:6, attribution:'© OpenSeaMap'});
 
 let spot = SPOTS[1];
-const APP_V = '0.16.1';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
+const APP_V = '0.16.2';   // version affichée dans la légende : 0.X.Y (X = nouvelle fonction, Y = correction)
 L.Popup.mergeOptions({autoPan:false});   // la carte ne bouge jamais : c'est la bulle qui se décale (recalerBulle)
 let planNom = 'Plan OpenStreetMap'; try { const n = localStorage.getItem('plan'); if (n && PLANS[n]) planNom = n; } catch(e){}
 const map = L.map('map', {zoomControl:false, layers:[PLANS[planNom], prof, bali]}).setView(spot.centre, spot.zoom);
@@ -662,7 +662,11 @@ function dessinerMeteogramme(){
       ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.beginPath(); ctx.moveTo(G, y); ctx.lineTo(W, y); ctx.stroke();
       if (Math.round(gv / pas) % tous === 0 && !(nom !== 'pres' && gv === 0)) { ctx.fillStyle = '#94a3b8'; ctx.fillText(`${String(gv).replace('.', ',')}${nom === 'pres' ? '' : ' ' + unite}`, 2, y); }
     }
-    if (nom === 'vent') for (const sv of SEUILS.vent) { if (sv > max) continue; const y = Y(sv); ctx.strokeStyle = sv >= SEUILS.vent[1] ? 'rgba(248,113,113,.5)' : 'rgba(251,191,36,.45)'; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(G, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]); }
+    if (nom === 'vent') for (const sv of SEUILS.vent) { if (sv > max) continue; const y = Y(sv), fort = sv >= SEUILS.vent[1];
+      ctx.strokeStyle = fort ? 'rgba(248,113,113,.6)' : 'rgba(251,191,36,.55)'; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(G, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]);
+      // étiquette du seuil, à droite : réglages du bateau (orange = attention, rouge = fort)
+      ctx.font = '700 9px Inter,system-ui'; ctx.textAlign = 'right'; ctx.fillStyle = fort ? '#f87171' : '#fbbf24';
+      ctx.fillText(`${fort ? 'fort' : 'attention'} ${sv} kn`, W - 4, y + (fort ? -6 : 6)); ctx.textAlign = 'left'; ctx.font = '600 9px Inter,system-ui'; }
     if (nom === 'pres' && min < 1013 && max > 1013) { const y = Y(1013); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(G, y); ctx.lineTo(W, y); ctx.stroke(); ctx.setLineDash([]); }
     ctx.save(); ctx.beginPath(); ctx.rect(G, y0, W - G, HB); ctx.clip();
     for (const sr of series) {
